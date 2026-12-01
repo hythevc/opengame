@@ -1,0 +1,10 @@
+{
+  "templates": [
+    {
+      "id": "motion-dac924da-010f-4445-baf3-a39cb033e48f",
+      "module": "voice-reveal",
+      "decision": "D1(A), dispatcher relay 2026-12-01",
+      "reuse": "motion.js frame windows and index.html canvas, fps and duration only; copy and art are original"
+    }
+  ]
+}

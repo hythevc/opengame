@@ -1,0 +1,159 @@
+import { describe, expect, it, jest } from '@jest/globals';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { FrameState } from '../render/frameState';
+import { pressX, TemplatePlayer, type FrameSource } from '../screens/TemplatePlayer';
+import type { RevealTemplate } from '../templates/types';
+import { voiceReveal } from '../templates/voice-reveal';
+import { themes } from '../theme/tokens';
+
+jest.mock('../render/RevealCanvas', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { Text: MockText } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    RevealCanvas: ({ state }: { state: FrameState }) =>
+      React.createElement(MockText, { testID: 'canvas-state' }, `${state.tick}|${state.subtitle}|${state.ended}`),
+  };
+});
+
+function manualFrames() {
+  let listener: ((seconds: number) => void) | null = null;
+  const source: FrameSource = onFrame => {
+    listener = onFrame;
+    return () => { listener = null; };
+  };
+  return { source, running: () => listener !== null, step: (seconds: number) => act(() => listener?.(seconds)) };
+}
+
+async function mount(template: RevealTemplate = voiceReveal, initialTick = 0) {
+  const frames = manualFrames();
+  const onBack = jest.fn();
+  await render(<TemplatePlayer template={template} theme={themes.light} onBack={onBack} frames={frames.source} initialTick={initialTick} />);
+  const stage = screen.queryByTestId('stage');
+  if (stage) await fireEvent(stage, 'layout', { nativeEvent: { layout: { width: 320, height: 180 } } });
+  return { frames, onBack };
+}
+const readout = () => ({
+  elapsed: screen.getByTestId('elapsed').props.children as string,
+  total: screen.getByTestId('total').props.children as string,
+  tick: screen.getByTestId('tick-readout').props.children as string,
+});
+const tick = () => readout().tick;
+
+describe('TemplatePlayer', () => {
+  it('plays: frames advance the fixed-step clock and the canvas gets the frame state', async () => {
+    const { frames } = await mount();
+    expect(frames.running()).toBe(true);
+    expect(screen.getByTestId('canvas-state').props.children).toBe('0|Ready, player.|false');
+    await frames.step(0.1);
+    await frames.step(0.1);
+    expect(readout()).toEqual({ elapsed: '0.2 s', total: '11.6 s', tick: 'tick 12' });
+  });
+
+  it('pauses: no subscription and no progress while paused', async () => {
+    const { frames } = await mount();
+    await frames.step(0.1);
+    await fireEvent.press(screen.getByTestId('play-toggle'));
+    expect(frames.running()).toBe(false);
+    await frames.step(0.1);
+    expect(readout()).toEqual({ elapsed: '0.1 s', total: '11.6 s', tick: 'tick 6' });
+    expect(screen.getByTestId('play-toggle').props.accessibilityLabel).toBe('Play');
+  });
+
+  it('scrubs to the pressed position and pauses', async () => {
+    const { frames } = await mount();
+    const scrub = screen.getByTestId('scrub');
+    await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 28 } } });
+    await fireEvent.press(scrub, { nativeEvent: { locationX: 150 } });
+    expect(readout()).toEqual({ elapsed: '5.8 s', total: '11.6 s', tick: 'tick 348' });
+    expect(frames.running()).toBe(false);
+  });
+
+  it('moves the handle with the playback position', async () => {
+    await mount(voiceReveal, 348);
+    expect(screen.getByTestId('scrub-thumb')).toHaveStyle({ left: '50%' });
+    expect(screen.getByTestId('scrub-fill')).toHaveStyle({ width: '50%' });
+  });
+
+  it('steps one second with the accessibility increment and decrement actions, pausing playback', async () => {
+    const { frames } = await mount(voiceReveal, 300);
+    const scrub = screen.getByTestId('scrub');
+    expect(scrub.props.accessibilityActions).toEqual([{ name: 'increment' }, { name: 'decrement' }]);
+    await fireEvent(scrub, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    expect(tick()).toBe('tick 360');
+    expect(frames.running()).toBe(false);
+    expect(screen.getByTestId('scrub')).toHaveAccessibilityValue({ min: 0, max: 696, now: 360, text: '6.0 s of 11.6 s' });
+    await fireEvent(scrub, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    await fireEvent(scrub, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    expect(tick()).toBe('tick 240');
+  });
+
+  it('clamps an accessibility step back to the start', async () => {
+    await mount(voiceReveal, 20);
+    await fireEvent(screen.getByTestId('scrub'), 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    expect(tick()).toBe('tick 0');
+  });
+
+  it('clamps an accessibility step forward to the end, which offers Replay', async () => {
+    await mount(voiceReveal, 680);
+    await fireEvent(screen.getByTestId('scrub'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    expect(tick()).toBe('tick 696');
+    expect(screen.getByTestId('replay').props.accessibilityLabel).toBe('Replay');
+  });
+
+  it('labels the icon-only transport button for each state', async () => {
+    const { frames } = await mount();
+    expect(screen.getByTestId('play-toggle').props.accessibilityLabel).toBe('Pause');
+    await fireEvent.press(screen.getByTestId('play-toggle'));
+    expect(screen.getByTestId('play-toggle').props.accessibilityLabel).toBe('Play');
+    expect(frames.running()).toBe(false);
+  });
+
+  it('describes the template under the stage: label, title, description', async () => {
+    await mount();
+    expect(screen.getByTestId('template-label').props.children).toBe('Template · 16:9 · 30 fps');
+    expect(screen.getByRole('header').props.children).toBe('Orb Reveal');
+    expect(screen.getByText(voiceReveal.description)).toBeTruthy();
+  });
+
+  it('ignores a scrub press without a finite position instead of producing NaN', async () => {
+    await mount();
+    const scrub = screen.getByTestId('scrub');
+    await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 28 } } });
+    await fireEvent.press(scrub, { nativeEvent: { locationX: 150 } });
+    await fireEvent.press(scrub, { nativeEvent: { locationX: Number.NaN } });
+    expect(tick()).toBe('tick 348');
+  });
+
+  it('reads the press position from locationX (native) or offsetX (web)', () => {
+    expect(pressX({ locationX: 12, offsetX: 99 })).toBe(12);
+    expect(pressX({ offsetX: 75 })).toBe(75);
+    expect(pressX({ locationX: Number.NaN, offsetX: 75 })).toBe(75);
+    expect(pressX({})).toBeNull();
+    expect(pressX({ locationX: Number.NaN })).toBeNull();
+    expect(pressX({ locationX: '12' })).toBeNull();
+  });
+
+  it('holds the last frame at the end and replays from zero', async () => {
+    const { frames } = await mount(voiceReveal, 690);
+    for (let i = 0; i < 5; i += 1) await frames.step(0.1);
+    expect(readout()).toEqual({ elapsed: '11.6 s', total: '11.6 s', tick: 'tick 696' });
+    expect(frames.running()).toBe(false);
+    await fireEvent.press(screen.getByTestId('replay'));
+    expect(readout()).toEqual({ elapsed: '0.0 s', total: '11.6 s', tick: 'tick 0' });
+    expect(frames.running()).toBe(true);
+  });
+
+  it('returns to the list from the back button', async () => {
+    const { onBack } = await mount();
+    await fireEvent.press(screen.getByTestId('back'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an error state for invalid template data instead of crashing', async () => {
+    const broken: RevealTemplate = { ...voiceReveal, windows: { ...voiceReveal.windows, cardIn: [250, 210] } };
+    const { frames } = await mount(broken);
+    expect(screen.getByTestId('player-error')).toBeTruthy();
+    expect(screen.getByText('windows.cardIn must satisfy 0 <= start < end <= 348')).toBeTruthy();
+    expect(frames.running()).toBe(false);
+  });
+});

@@ -1,0 +1,151 @@
+# opengame-expo Phase 1 specification
+
+Status: **M2 in progress.** Decisions D1–D4 were relayed by the dispatcher on 2026-12-01 ([grill log](phase-1-grill.md#decisions-recorded-dispatcher-relay-2026-12-01)). Date: 2026-12-01. Base: `hythevc/opengame` `main` `f837c192715dc2f4b518ab27211fc8a4efa550c6`. Revised after the [fresh-eyes review](phase-1-review.md).
+
+## 1. Problem statement
+
+OpenGame templates only run in a browser today. The native port (`opengame-expo`) must prove that a TypeScript-only Expo app can boot on a phone at no cost and present a template with native drawing, without a WebView. Phase 1 is that proof, kept as small as possible. Without it, later phases (the Phase 0 game mechanics) have no verified runtime to land on.
+
+## 2. Goals
+
+1. The app boots, shown by a screenshot that displays the commit SHA. Under D3, M2 uses unit tests plus a verification-only Expo web export; the Expo Go or emulator proof on Android follows D4.
+2. The app lists the licence-cleared templates and opens one into a native Skia player.
+3. Playback is deterministic: frame state is a pure function of the tick, proven by unit tests.
+4. Every in-container check (typecheck, lint, tests, Android bundle, guard) runs on Linux at no cost with one command.
+5. No third-party template asset, brand string, WebView or web target ships. This is enforced by a failing test (R7), not by review.
+
+## 3. Non-goals
+
+| Non-goal | Why |
+|---|---|
+| WebView, `'use dom'` components, or shipping a web build | Barred by the brief. Enforced by R7. D3 permits a web export only as a verification harness (R9). |
+| Playing the original HTML/GSAP template | GSAP drives the DOM; native drawing replaces it. |
+| Measured video data (`tracks.json`, `timeline.json`, demos) | Measured from the third-party advertisement (grill G3). |
+| Audio, app icons, custom fonts | No original audio or art exists yet; the Expo template icons are not original art. |
+| EAS Build, store submission, Google sign-in, iOS device builds, billable Expo cloud tools | No spend, no store, no Apple route. Expo Go needs no build. |
+| Template editing, accounts, network sync | Later phases. |
+
+## 4. User stories
+
+- As the owner, I want to open the app on an Android phone through Expo Go so that I can see the native port running without paying for anything.
+- As the owner, I want a list showing only the templates I have cleared so that nothing with unclear rights is visible.
+- As the owner, I want to tap a template and watch it play natively with play, pause, scrub and replay so that I can judge native rendering.
+- As a reviewer, I want test output and screenshots tied to a SHA so that I can verify work without a phone.
+- Edge cases:
+  - An empty allowlist shows an explicit empty state.
+  - Invalid template data shows an error state, and the app does not crash.
+  - At the end, playback holds the last frame and offers replay.
+
+## 5. Requirements
+
+### P0 (must have)
+
+| ID | Requirement | Acceptance criteria (each a named test or command) |
+|---|---|---|
+| R1 | Expo SDK 58, TypeScript strict, TypeScript files only. | `package.json` pins the §6 versions; `tsc --noEmit` exits 0 with `strict: true`; the guard fails on any `.js`, `.jsx`, `.mjs` or `.cjs` file anywhere under `opengame-expo/` outside `node_modules`. Config is written as `app.json` or `.ts`. |
+| R2 | Licence allowlist. | `opengame-expo/licence-allowlist.json` lists the cleared template IDs, each with the owner's decision reference (D1). It started empty; D1(A) adds `motion-dac924da-010f-4445-baf3-a39cb033e48f`. `src/__tests__/allowlist.test.ts` fails if a template module is registered without an allowlist entry. |
+| R3 | Timing port from the editable project only. | `src/templates/voice-reveal.ts` defines the frame windows from G5 (30 fps, 11.6 s). `src/__tests__/port-fidelity.test.ts` parses the numbers out of `library/templates/catalog/motion-dac924da-…/source/assets/motion.js` and asserts that they equal the port's windows. Copy strings are original and pass the brand denylist. Nothing is read from `tracks.json`, `timeline.json` or `demos/`. |
+| R4 | Fixed-step clock. | `src/sim/clock.ts` imports nothing from React, Skia or Expo. `src/__tests__/clock.test.ts` asserts: 60 ticks = 1.000 s; a 0.1 s frame advances 6 ticks; identical inputs give identical tick sequences; at most 15 ticks (0.25 s) per frame, with any backlog dropped. |
+| R5 | List screen. | `src/__tests__/list.test.tsx` (React Native Testing Library, Skia mocked): allowlisted rows render title and duration; an empty allowlist renders the empty-state text; pressing a row calls `onOpen(id)`. |
+| R6 | Player screen. | `src/__tests__/player.test.tsx`: play advances the tick; pause stops it; scrub sets the tick and moves the handle; the accessibility increment and decrement actions step one second, clamped to the start and the end; the icon-only transport button is labelled Play, Pause or Replay; replay at the end resets to 0; the `BackHandler` callback returns to the list. Drawing is `drawFrame(state)`, a pure function covered by `src/__tests__/frame-state.test.ts` at ticks 0, 36, 130, 250, 348 and the end. |
+| R7 | Guard (licence, WebView, web, brands). | `tests/licence-guard.test.ts` fails on: any file whose SHA-256 matches a byte under `catalog/*/source/**`, a `template.json` `entry.files[].sha256`, or the Tidebreaker hashes (grill G20); names `reference-*.webp`, `original-audio.*`, `original-soundtrack.*`, `app-*.png`, `gsap*`; direct dependencies or imports of `react-native-webview`, `react-native-web`, `@expo/dom-webview`, `@expo/webpack-config`, `expo/dom`; a `'use dom'` directive; a `web` key or platform in app config; a web script whose name does not start with `verify:web`; web packages (`react-dom`, `react-native-web`, `@expo/metro-runtime`) outside `devDependencies` or imported from app source; brand strings (Claude, Anthropic, Devi, Lark, Granola, Google, Glean, Bolt, Xiaomi, HyperOS, Webflow, Browser Company, ChatGPT, Gmail, Cursor). These are matched as case-insensitive substrings after decoding escapes (`\u`, `\x`, HTML entities), Unicode folding (NFKD, marks, Cyrillic/Greek lookalikes) and stripping invisible and control characters (zero-width, bidi, NUL). Split strings are rejoined (`'Chat' + 'GPT'`, `'Cur'.concat('sor')`), and up to two separators may fall between letters (`G mail`, `Cur-sor`, `Chat/GPT`). A match containing separators must start a word or camelCase part, so ordinary word pairs that start mid-word ("side view", "sending mail", "keeping lean") pass, while "Chat GPTs", "G mails", "xChat GPT" and "aG mail" are caught. Every file under `opengame-expo/`, `docs/opengame-expo/` and `docs/correction-ledger.md` is checked, of any type. PNGs are checked through their text metadata. Files containing NUL bytes are skipped only when they are a known binary format whose signature matches the extension; otherwise they are read as UTF-8 and UTF-16. Only the git-ignored `node_modules/`, `dist/` and `.expo/` are not walked. Exemptions: (a) the lowercase generic word `cursor` (`cursorPosition`, "move the cursor"; `Cursor`, `CURSOR` and split forms stay caught); (b) matches wholly inside an exact word from the reviewed `ALLOWED_WORDS` list (for example "device", "precursor", "thunderbolt", "gleaned"); (c) the exact files pinned in `opengame-expo/brand-allowlist.json`, which may not include app source or `proof/` prose. Patterns, directories, stale entries and duplicates fail validation; literal hex colours in `src/` outside the generated tokens file. |
+| R8 | One verification command. | `npm run verify` runs the Node engine check, typecheck, lint, Jest, the dependency-free checks (`tests/`), the guard, the licence check, `expo export --platform android --output-dir dist/android --dump-sourcemap`, `scripts/check-android-bundle.ts` (no web or WebView module in the native bundle), `scripts/check-bundle-brands.ts android` (each Hermes string, read through `hermesc -dump-bytecode`, checked with the brand matcher; exact third-party strings in `bundle-string-allowlist.json` pass only when the source map proves they come from `node_modules` alone) and `npm run test:bundle-plant` (plants a brand built by variable concatenation and shows the bundle scan catches it in both exports; `verify:web` also runs `check-bundle-brands.ts web`), with telemetry off and `EXPO_OFFLINE=1`, and prints `git rev-parse HEAD`. |
+| R9 | Boot proof with SHA. | `EXPO_PUBLIC_GIT_SHA` is shown in the list screen footer, and `BOOT_OK <sha>` is logged on mount. M2 (D3): `npm run verify:web` exports to `dist/web`, scans the bundles, and `scripts/driver.ts` (the single reusable driver) writes to the git-ignored `proof/tmp/verify-web` (committed `proof/m2` only through `npm run proof:m2`). The driver serves the export, opens it in headless Chromium, records the `BOOT_OK` console line and saves screenshots of the list and the player at ticks 0, 150, 300, 440 (light) and 440 (dark), each within 2 ticks, and of the end reached by real playback. After D4: the same screenshots from Expo Go or an Android emulator. |
+| R10 | Licensing. | `opengame-expo/LICENSE` is the root Apache-2.0 text. `NOTICE` records the origin chain as relayed (grill A6) and states that catalog references keep their original rights. |
+| R11 | Invalid data handling. | `src/templates/validate.ts` rejects missing or non-monotonic windows. `src/__tests__/validate.test.ts` covers this, and the player renders an error state for invalid data (`src/__tests__/player.test.tsx`). |
+| R12 | End of playback. | At the final tick the player holds the last frame and shows Replay (`src/__tests__/player.test.tsx`). |
+| R14 | Dependency licences, install scripts and Node engine (D2). | Every version in `package.json` is exact. `engines.node` is `>=22.23.5 <23`, the Node actually verified (root CI pins 26.11.1, which is not verified for the app). `.npmrc` sets `ignore-scripts=true` and `engine-strict=true`. `scripts/check-node-engine.ts` fails when the running Node is outside `engines.node` or `engines.node` leaves Expo's Node range (`tests/check-node-engine.test.ts`). `scripts/check-licences.ts` fails if any lockfile package has a licence outside the OSS allowlist, or declares an install script that is not on the vetted list (`tests/check-licences.test.ts`). |
+| R13 | Theme from the design system. | `scripts/generate-tokens.ts` (Node built-ins) writes `src/theme/tokens.ts` from `packages/design-system/tokens.json`; re-running it yields byte-identical output (`tests/tokens.test.ts`). |
+
+### P1 (nice to have)
+
+- Stored reference frames (PNG) from headless Skia in Node: verified with Skia 2.14.0 and promoted to the M3 proof.
+- A Linux GitHub Actions workflow running `npm run verify` and an Android emulator boot screenshot, once the app lives in its own repository (D4).
+
+### P2 (future, design for it)
+
+- Moving to `hythevc/opengame-expo` with history intact (`git subtree split`).
+- Reusing the fixed-step clock for the Phase 0 game simulation.
+- Original audio and app icon.
+
+## 6. Architecture and dependencies
+
+```text
+opengame-expo/
+  App.tsx                 list <-> player state; BackHandler; BOOT_OK log
+  src/sim/clock.ts        pure fixed-step clock (1/60 s)
+  src/templates/          voice-reveal.ts, types.ts, validate.ts, registry.ts
+  src/screens/            TemplateList.tsx, TemplatePlayer.tsx
+  src/render/             drawFrame(state) for Skia
+  src/theme/tokens.ts     generated from packages/design-system/tokens.json
+  scripts/                licence-guard.ts, check-expo-sdk.ts, check-licences.ts, generate-tokens.ts, driver.ts
+  src/__tests__/          Jest tests (R2–R6, R11–R13)
+  tests/                  node:test checks (R7, R14, SDK)
+  app.json, tsconfig.json, eslint.config.ts, licence-allowlist.json, LICENSE, NOTICE
+```
+
+Exact direct dependencies (D2). Each was pinned and licence-checked with `npm view <pkg>@<version> license scripts` on 2026-12-01; none declares an install script.
+
+| Package | Version | Licence | Why |
+|---|---|---|---|
+| `expo` | `58.1.0` | MIT | SDK |
+| `react` | `19.3.0` | MIT | SDK pin |
+| `react-native` | `0.88.1` | MIT | SDK pin |
+| `@shopify/react-native-skia` | `2.14.0` | MIT | drawing (bundled in Expo Go) |
+| `typescript` (dev) | `6.0.3` | Apache-2.0 | SDK template pin |
+| `@types/react` (dev) | `19.3.3` | MIT | SDK template pin |
+| `@types/node` (dev) | `22.20.7` | MIT | Node types for `scripts/` and `tests/` (TypeScript 6 needs `types: ["node"]`) |
+| `jest` (dev) | `30.5.2` | MIT | peer of `jest-expo` |
+| `jest-expo` (dev) | `58.0.16` | MIT | test preset |
+| `@react-native/jest-preset` (dev) | `0.88.1` | MIT | peer of `jest-expo` |
+| `@testing-library/react-native` (dev) | `14.1.0` | MIT | component tests |
+| `test-renderer` (dev) | `1.3.1` | MIT | peer of `@testing-library/react-native` |
+| `eslint` (dev) | `9.39.5` | MIT | lint (`eslint-config-expo` needs `>=8.10`) |
+| `eslint-config-expo` (dev) | `58.0.4` | MIT | lint rules |
+| `jiti` (dev) | `2.7.0` | MIT | loads `eslint.config.ts` |
+| `react-dom` (dev) | `19.3.0` | MIT | verification-only web export (D3) |
+| `react-native-web` (dev) | `0.21.4` | MIT | verification-only web export (D3) |
+| `@expo/metro-runtime` (dev) | `58.0.17` | MIT | verification-only web export (D3) |
+
+App tests (Jest) live in `src/__tests__/`. Dependency-free checks (`node:test`) live in `tests/`.
+
+There is no router, no state library and no WebView.
+
+## 7. UI references (captured 2026-12-01)
+
+| Screen | Reference | What we take |
+|---|---|---|
+| List | [Apple Games library list (Refero)](https://refero.design/screens/fd42b5e4-0638-4ff6-ad8c-4b41c75be21e) | Single-column rows: icon, title, one-line description, trailing action. |
+| List | [ElevenReader library (Refero)](https://refero.design/screens/f0d98440-46f9-4af6-9be9-a4858bb010c1) | Thumbnail left, text stack right, status indicator per row. |
+| List | [CapCut templates (Mobbin)](https://mobbin.com/screens/371fc1e9-65c0-4eb5-b6f0-7139edeca63e) | Poster-first template cards with duration overlay. |
+| List | [Facebook drafts (Mobbin)](https://mobbin.com/screens/c1a26780-ff96-4132-a010-b034539c4a1e) | Duration badge on the poster; explanatory header line (used for the empty state). |
+| Card | [Condition Grid (21st.dev)](https://21st.dev/@uilayout.contact/components/conditiongrid) | Overlaid title badge on a poster (visual reference only; web component, not used as code). |
+| Player | [MasterClass trailer player (Refero)](https://refero.design/screens/a81a8f59-335f-4a38-af1f-06877c24c62c) | Primary reference. Video first; a full-width progress bar with a handle; elapsed time at the left end and total at the right; one centred play control; a small uppercase label, bold title and muted subtitle under the video. |
+| Player | [Headspace workout player (Refero)](https://refero.design/screens/9bc8f54b-57b9-4328-9bce-7ec5e402bbe8) | Thin slider with a round thumb, elapsed time left and total right beneath it; a large circular pause/play button. |
+| Player | [X video player (Refero)](https://refero.design/screens/c2879dc6-2133-4d25-a0db-e7e347841165) | Icon-only pause/play button beside a slider with a round thumb; no text label on the control. |
+| Player | [YouTube editor preview (Mobbin)](https://mobbin.com/screens/3564cf4b-0f56-43ed-8269-fa743ba76896) | Circular icon play button directly under the preview. |
+| Player | [Unfold project preview (Mobbin)](https://mobbin.com/screens/2f0354b9-63c0-4911-b389-0f6fdd4381a6) | Thin full-width track with a small dot thumb directly under the preview. |
+| Player | [Filmstrip Scrub (21st.dev)](https://21st.dev/@rmahammad/components/filmstrip-scrub) | Live timecode set in fixed-width digits (idea only; web component, not used as code). |
+
+Feel and layout choices (rows versus cards, control placement) are settled by prototype screenshots at M2, not in prose.
+
+Player deviation from the primary reference: the play control sits under the seek bar instead of over the video, because the canvas centres the template's own orb and title card, which the owner is judging. The muted `tick N` readout between the times has no reference; it stays because R6 and R9 proofs record the tick. Every screen file must have a row here, and every row must link `refero.design`, `mobbin.com` or `21st.dev` (`opengame-expo/tests/ui-references.test.ts`). Appllama, also allowed by the owner, was not reachable from this environment, so no Appllama reference is used.
+
+## 8. Milestones and proof
+
+| Milestone | Done when | Proof |
+|---|---|---|
+| M1 | This spec, the grill log and the review findings are in a draft PR. | PR link and head SHA. |
+| Ledger PR | Required by the brief ("correction-to-check ledger") after the M1 head is pushed: `docs/correction-ledger.md` plus the R7 guard and its self-tests, as a separate PR. Check code only; no app code, so it does not continue past the licence stop. | `node --experimental-strip-types --test` output with SHA. |
+| M2 | Boot, and `npm run verify` passes. | `npm run verify` and `npm run verify:web` output with SHA; driver screenshots showing the SHA and the `BOOT_OK` console line (R9). The SDK re-check (grill G8) runs first. |
+| M3 | One cleared template renders. | (1) Headless Skia golden frames: `src/__render__/golden.test.tsx` draws the app's own `RevealScene` element tree with Skia (CanvasKit in Node, no browser) at ticks 0, 36, 150, 300, 440 and 696 (light) and 440 (dark). It checks pixels against values derived from `frameState` and the tokens, and compares with the goldens in `proof/m3/`. (2) Full-app screenshots from the verification harness (R9). (3) Device or emulator screenshots stay unverified until a free route exists (no KVM here; fork Actions never ran; cloud simulators are paid). Dispatcher relay 2026-12-01: proceed on the fork branch. |
+
+Stop and report immediately on: an EAS Free limit, an Expo SDK mismatch, or a template licence problem. The template licence problem (grill G2, G3) is resolved for Phase 1 by D1(A): only the repository's own timing is reused.
+
+## 9. Documentation impact
+
+`docs/product/architecture.md` is unchanged: this is a plan for a separate native app and changes no implemented behaviour. `docs/README.md` is not updated: it is a presentation document whose edits trigger the documentation-contract check, and the plan is not yet a product feature.
+
+## 10. Open questions
+
+None that evidence can answer. Owner decisions D1–D4 are in the [grill log](phase-1-grill.md#decisions-required-from-the-owner).
