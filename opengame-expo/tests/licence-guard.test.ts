@@ -84,6 +84,20 @@ test('WebView and web targets fail in dependencies, imports, directives, scripts
   assert.deepEqual(rules(dir), ['banned-dependency', 'banned-dependency', 'banned-import', 'banned-import', 'banned-import', 'banned-import', 'web-export', 'web-export']);
 });
 
+test('web packages are allowed only as devDependencies for the verify:web harness (decision D3)', () => {
+  const REACT_DOM = ['react', 'dom'].join('-');
+  const allowed = fixture('web-verify-ok', {
+    'package.json': JSON.stringify({ devDependencies: { [REACT_DOM]: '19.3.0', [RN_WEB]: '0.21.4' }, scripts: { 'verify:web': 'expo export --platform web --output-dir dist/web' } }),
+  });
+  assert.deepEqual(rules(allowed), []);
+  const misused = fixture('web-verify-bad', {
+    'package.json': JSON.stringify({ dependencies: { [RN_WEB]: '0.21.4' }, scripts: { 'export:web': 'expo export --platform web' } }),
+    'src/web.tsx': `import { createRoot } from '${REACT_DOM}/client';\n`,
+    'index.ts': `import '${RN_WEB}';\n`,
+  });
+  assert.deepEqual(rules(misused), ['banned-dependency', 'banned-import', 'banned-import', 'web-export']);
+});
+
 test('dependencies outside spec section 6 fail', () => {
   const dir = fixture('deps', { 'package.json': JSON.stringify({ dependencies: { expo: '~58.1.0', 'expo-router': '~58.0.33' } }) });
   assert.deepEqual(rules(dir), ['unapproved-dependency']);

@@ -32,8 +32,13 @@ export const ALLOWED_DEPENDENCIES = new Set([
   'expo', 'react', 'react-native', '@shopify/react-native-skia',
   'typescript', '@types/react', 'jest', 'jest-expo', '@react-native/jest-preset',
   '@testing-library/react-native', 'test-renderer', 'eslint', 'eslint-config-expo', 'jiti',
+  'react-dom', 'react-native-web', '@expo/metro-runtime',
 ]);
-const WEB_PACKAGES = ['react-native-webview', 'react-native-web', '@expo/dom-webview', '@expo/webpack-config', 'expo/dom'];
+// WebView paths: banned everywhere, in any dependency field or import.
+const WEBVIEW_PACKAGES = ['react-native-webview', '@expo/dom-webview', '@expo/webpack-config', 'expo/dom'];
+// Dispatcher decision D3: a web export may prove milestone 2, as a verification harness only.
+// These may appear only in devDependencies and must never be imported by app source.
+export const WEB_VERIFY_PACKAGES = ['react-dom', 'react-native-web', '@expo/metro-runtime'];
 // Brands of the third-party advertisements behind the catalog templates, plus their on-screen copy.
 const BRANDS = ['Claude', 'Anthropic', 'Devi', 'Lark', 'Granola', 'Google', 'Glean', 'Bolt', 'Xiaomi', 'HyperOS', 'Webflow', 'Browser Company'];
 const GENERATED_TOKENS = path.join('src', 'theme', 'tokens.ts');
@@ -86,14 +91,15 @@ export function scan(appRoot: string, banned: Banned = { hashes: new Map(Object.
   for (const file of walk(appRoot)) {
     const name = path.basename(file);
     const rel = path.relative(appRoot, file);
-    const appSource = (rel.startsWith(`src${path.sep}`) || rel === 'App.tsx') && /\.tsx?$/.test(name);
+    const appSource = (rel.startsWith(`src${path.sep}`) || rel === 'App.tsx' || rel === 'index.ts') && /\.tsx?$/.test(name);
     const origin = banned.hashes.get(sha256(file));
     if (origin) add(file, 'banned-content', `is a byte copy of ${origin}, which has no licence for this app`);
     for (const [pattern, reason] of BANNED_NAMES) if (pattern.test(name)) add(file, 'banned-asset-name', reason);
     if (JS_EXT.test(name)) add(file, 'typescript-only', 'JavaScript files are not allowed; use .ts or .tsx');
     if (CODE_EXT.test(name)) {
       const text = readFileSync(file, 'utf8');
-      for (const pkg of WEB_PACKAGES) if (importOf(pkg).test(text)) add(file, 'banned-import', `imports ${pkg}; WebView and web targets are not allowed`);
+      for (const pkg of WEBVIEW_PACKAGES) if (importOf(pkg).test(text)) add(file, 'banned-import', `imports ${pkg}; WebView paths are not allowed`);
+      if (appSource) for (const pkg of WEB_VERIFY_PACKAGES) if (importOf(pkg).test(text)) add(file, 'banned-import', `imports ${pkg}; web packages are for the verification export only`);
       if (/^\s*['"]use dom['"]/m.test(text)) add(file, 'banned-import', "'use dom' renders through a WebView");
       if (appSource) {
         const brand = text.match(brandPattern);
@@ -107,12 +113,13 @@ export function scan(appRoot: string, banned: Banned = { hashes: new Map(Object.
       const json = JSON.parse(readFileSync(file, 'utf8'));
       for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
         for (const pkg of Object.keys(json[field] ?? {})) {
-          if (WEB_PACKAGES.includes(pkg)) add(file, 'banned-dependency', `${field} contains ${pkg}`);
+          if (WEBVIEW_PACKAGES.includes(pkg)) add(file, 'banned-dependency', `${field} contains ${pkg}`);
+          else if (WEB_VERIFY_PACKAGES.includes(pkg) && field !== 'devDependencies') add(file, 'banned-dependency', `${field} contains ${pkg}; web packages are devDependencies for verification only`);
           else if (!ALLOWED_DEPENDENCIES.has(pkg)) add(file, 'unapproved-dependency', `${field} contains ${pkg}, which spec section 6 does not list`);
         }
       }
       for (const [script, command] of Object.entries<string>(json.scripts ?? {})) {
-        if (/--platform\s+web|--web\b|export:web/.test(command)) add(file, 'web-export', `script "${script}" targets web`);
+        if (/--platform\s+web|--web\b|export:web/.test(command) && !script.startsWith('verify:web')) add(file, 'web-export', `script "${script}" targets web; only verify:web may (decision D3)`);
       }
     }
     if (name === 'app.json' || /^app\.config\.[cm]?[jt]s$/.test(name)) {
