@@ -56,6 +56,9 @@ function serve(): Promise<Server> {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
+// Elapsed time plus the tick readout, e.g. "2.5 s · tick 150"; the tick is what the driver checks.
+const readTime = async (page: Page) => `${(await page.getByTestId('elapsed').textContent()) ?? ''} · ${(await page.getByTestId('tick-readout').textContent()) ?? ''}`;
+
 const nextFrames = (page: Page) => page.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 
 async function shoot(proofDir: string) {
@@ -84,14 +87,14 @@ async function shoot(proofDir: string) {
       await page.getByTestId(TEMPLATE_ROW).click();
       await page.getByTestId('reveal-canvas').waitFor({ timeout: 30000 });
       await page.getByTestId('play-toggle').click();
-      log.livePlayback.push(`${theme}: paused after auto-play at "${(await page.getByTestId('time').textContent()) ?? ''}"`);
+      log.livePlayback.push(`${theme}: paused after auto-play at "${await readTime(page)}"`);
       const scrub = page.getByTestId('scrub');
       const box = await scrub.boundingBox();
       if (!box) throw new Error('scrub bar has no layout');
       for (const tick of theme === 'light' ? TICKS : [440]) {
         await scrub.click({ position: { x: (tick / LAST_TICK) * box.width, y: box.height / 2 } });
         await nextFrames(page);
-        const time = (await page.getByTestId('time').textContent()) ?? '';
+        const time = await readTime(page);
         const shown = Number(/tick (\d+)$/.exec(time)?.[1]);
         if (!(Math.abs(shown - tick) <= TOLERANCE)) throw new Error(`expected tick ${tick} +-${TOLERANCE}, player shows "${time}"`);
         const file = `${theme}-02-player-tick-${String(shown).padStart(3, '0')}.png`;
@@ -104,7 +107,7 @@ async function shoot(proofDir: string) {
         await page.getByTestId('play-toggle').click();
         await page.getByTestId('replay').waitFor({ timeout: 10000 });
         await nextFrames(page);
-        const time = (await page.getByTestId('time').textContent()) ?? '';
+        const time = await readTime(page);
         if (!time.endsWith(`tick ${LAST_TICK}`)) throw new Error(`playback should hold tick ${LAST_TICK}, player shows "${time}"`);
         log.livePlayback.push(`${theme}: played from 95% to the end and held "${time}"`);
         const file = `${theme}-03-player-end-tick-${LAST_TICK}.png`;

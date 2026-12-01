@@ -32,7 +32,12 @@ async function mount(template: RevealTemplate = voiceReveal, initialTick = 0) {
   if (stage) await fireEvent(stage, 'layout', { nativeEvent: { layout: { width: 320, height: 180 } } });
   return { frames, onBack };
 }
-const tick = () => screen.getByTestId('time').props.children as string;
+const readout = () => ({
+  elapsed: screen.getByTestId('elapsed').props.children as string,
+  total: screen.getByTestId('total').props.children as string,
+  tick: screen.getByTestId('tick-readout').props.children as string,
+});
+const tick = () => readout().tick;
 
 describe('TemplatePlayer', () => {
   it('plays: frames advance the fixed-step clock and the canvas gets the frame state', async () => {
@@ -41,7 +46,7 @@ describe('TemplatePlayer', () => {
     expect(screen.getByTestId('canvas-state').props.children).toBe('0|Ready, player.|false');
     await frames.step(0.1);
     await frames.step(0.1);
-    expect(tick()).toBe('0.2 s / 11.6 s · tick 12');
+    expect(readout()).toEqual({ elapsed: '0.2 s', total: '11.6 s', tick: 'tick 12' });
   });
 
   it('pauses: no subscription and no progress while paused', async () => {
@@ -50,8 +55,8 @@ describe('TemplatePlayer', () => {
     await fireEvent.press(screen.getByTestId('play-toggle'));
     expect(frames.running()).toBe(false);
     await frames.step(0.1);
-    expect(tick()).toBe('0.1 s / 11.6 s · tick 6');
-    expect(screen.getByText('Play')).toBeTruthy();
+    expect(readout()).toEqual({ elapsed: '0.1 s', total: '11.6 s', tick: 'tick 6' });
+    expect(screen.getByTestId('play-toggle').props.accessibilityLabel).toBe('Play');
   });
 
   it('scrubs to the pressed position and pauses', async () => {
@@ -59,8 +64,55 @@ describe('TemplatePlayer', () => {
     const scrub = screen.getByTestId('scrub');
     await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 28 } } });
     await fireEvent.press(scrub, { nativeEvent: { locationX: 150 } });
-    expect(tick()).toBe('5.8 s / 11.6 s · tick 348');
+    expect(readout()).toEqual({ elapsed: '5.8 s', total: '11.6 s', tick: 'tick 348' });
     expect(frames.running()).toBe(false);
+  });
+
+  it('moves the handle with the playback position', async () => {
+    await mount(voiceReveal, 348);
+    expect(screen.getByTestId('scrub-thumb')).toHaveStyle({ left: '50%' });
+    expect(screen.getByTestId('scrub-fill')).toHaveStyle({ width: '50%' });
+  });
+
+  it('steps one second with the accessibility increment and decrement actions, pausing playback', async () => {
+    const { frames } = await mount(voiceReveal, 300);
+    const scrub = screen.getByTestId('scrub');
+    expect(scrub.props.accessibilityActions).toEqual([{ name: 'increment' }, { name: 'decrement' }]);
+    await fireEvent(scrub, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    expect(tick()).toBe('tick 360');
+    expect(frames.running()).toBe(false);
+    expect(screen.getByTestId('scrub')).toHaveAccessibilityValue({ min: 0, max: 696, now: 360, text: '6.0 s of 11.6 s' });
+    await fireEvent(scrub, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    await fireEvent(scrub, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    expect(tick()).toBe('tick 240');
+  });
+
+  it('clamps an accessibility step back to the start', async () => {
+    await mount(voiceReveal, 20);
+    await fireEvent(screen.getByTestId('scrub'), 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    expect(tick()).toBe('tick 0');
+  });
+
+  it('clamps an accessibility step forward to the end, which offers Replay', async () => {
+    await mount(voiceReveal, 680);
+    await fireEvent(screen.getByTestId('scrub'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    expect(tick()).toBe('tick 696');
+    expect(screen.getByTestId('replay').props.accessibilityLabel).toBe('Replay');
+  });
+
+  it('labels the icon-only transport button for each state', async () => {
+    const { frames } = await mount();
+    expect(screen.getByTestId('play-toggle').props.accessibilityLabel).toBe('Pause');
+    await fireEvent.press(screen.getByTestId('play-toggle'));
+    expect(screen.getByTestId('play-toggle').props.accessibilityLabel).toBe('Play');
+    expect(frames.running()).toBe(false);
+  });
+
+  it('describes the template under the stage: label, title, description', async () => {
+    await mount();
+    expect(screen.getByTestId('template-label').props.children).toBe('Template · 16:9 · 30 fps');
+    expect(screen.getByRole('header').props.children).toBe('Orb Reveal');
+    expect(screen.getByText(voiceReveal.description)).toBeTruthy();
   });
 
   it('ignores a scrub press without a finite position instead of producing NaN', async () => {
@@ -69,7 +121,7 @@ describe('TemplatePlayer', () => {
     await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 28 } } });
     await fireEvent.press(scrub, { nativeEvent: { locationX: 150 } });
     await fireEvent.press(scrub, { nativeEvent: { locationX: Number.NaN } });
-    expect(tick()).toBe('5.8 s / 11.6 s · tick 348');
+    expect(tick()).toBe('tick 348');
   });
 
   it('reads the press position from locationX (native) or offsetX (web)', () => {
@@ -84,10 +136,10 @@ describe('TemplatePlayer', () => {
   it('holds the last frame at the end and replays from zero', async () => {
     const { frames } = await mount(voiceReveal, 690);
     for (let i = 0; i < 5; i += 1) await frames.step(0.1);
-    expect(tick()).toBe('11.6 s / 11.6 s · tick 696');
+    expect(readout()).toEqual({ elapsed: '11.6 s', total: '11.6 s', tick: 'tick 696' });
     expect(frames.running()).toBe(false);
     await fireEvent.press(screen.getByTestId('replay'));
-    expect(tick()).toBe('0.0 s / 11.6 s · tick 0');
+    expect(readout()).toEqual({ elapsed: '0.0 s', total: '11.6 s', tick: 'tick 0' });
     expect(frames.running()).toBe(true);
   });
 

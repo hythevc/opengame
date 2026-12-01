@@ -29,7 +29,7 @@ describe('App', () => {
     await render(<App />);
     expect(handlers).toHaveLength(0);
     await fireEvent.press(screen.getByTestId('template-row-voice-reveal'));
-    expect(screen.getByTestId('time')).toBeTruthy();
+    expect(screen.getByTestId('tick-readout')).toBeTruthy();
     expect(handlers).toHaveLength(1);
     let consumed: boolean | null | undefined;
     await act(() => { consumed = handlers[0]?.(backPress); });
