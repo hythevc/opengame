@@ -15,7 +15,10 @@ const webRoot = path.join(appRoot, 'dist/web');
 const proofDir = path.join(appRoot, 'proof/m2');
 const TEMPLATE_ROW = 'template-row-voice-reveal';
 const LAST_TICK = 696;
-const TICKS = [0, 130, 250, 440, LAST_TICK];
+// Mid-stage ticks: start, second line, third line, cross-fade. Pointer scrubbing resolves about
+// 1.8 ticks per CSS pixel, so the driver accepts +-2 ticks and records the tick actually shown.
+const TICKS = [0, 150, 300, 440];
+const TOLERANCE = 2;
 
 type Locator = { click(o?: { position?: { x: number; y: number } }): Promise<void>; boundingBox(): Promise<{ width: number; height: number } | null>; textContent(): Promise<string | null>; waitFor(o?: { timeout?: number }): Promise<void> };
 type Page = { goto(url: string): Promise<unknown>; on(e: 'console', f: (m: { type(): string; text(): string }) => void): void; on(e: 'pageerror', f: (err: Error) => void): void; getByTestId(id: string): Locator; getByText(t: string, o?: { exact?: boolean }): Locator; screenshot(o: { path: string; fullPage?: boolean }): Promise<unknown>; evaluate<T>(f: () => T | Promise<T>): Promise<T> };
@@ -50,7 +53,7 @@ async function shoot() {
   const server = await serve();
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
   const browser = await chromium.launch();
-  const log: { url: string; boot: string[]; errors: string[]; shots: { file: string; theme: string; expectTick?: number; time?: string }[] } = { url, boot: [], errors: [], shots: [] };
+  const log: { url: string; boot: string[]; errors: string[]; livePlayback: string[]; shots: { file: string; theme: string; targetTick?: number; time?: string }[] } = { url, boot: [], errors: [], livePlayback: [], shots: [] };
   mkdirSync(proofDir, { recursive: true });
   try {
     for (const theme of ['light', 'dark'] as const) {
@@ -70,17 +73,32 @@ async function shoot() {
       await page.getByTestId(TEMPLATE_ROW).click();
       await page.getByTestId('reveal-canvas').waitFor({ timeout: 30000 });
       await page.getByTestId('play-toggle').click();
+      log.livePlayback.push(`${theme}: paused after auto-play at "${(await page.getByTestId('time').textContent()) ?? ''}"`);
       const scrub = page.getByTestId('scrub');
       const box = await scrub.boundingBox();
       if (!box) throw new Error('scrub bar has no layout');
       for (const tick of theme === 'light' ? TICKS : [440]) {
-        await scrub.click({ position: { x: Math.min(box.width - 0.01, (tick / LAST_TICK) * box.width), y: box.height / 2 } });
+        await scrub.click({ position: { x: (tick / LAST_TICK) * box.width, y: box.height / 2 } });
         await nextFrames(page);
         const time = (await page.getByTestId('time').textContent()) ?? '';
-        if (!time.endsWith(`tick ${tick}`)) throw new Error(`expected tick ${tick}, player shows "${time}"`);
-        const file = `${theme}-02-player-tick-${String(tick).padStart(3, '0')}.png`;
+        const shown = Number(/tick (\d+)$/.exec(time)?.[1]);
+        if (!(Math.abs(shown - tick) <= TOLERANCE)) throw new Error(`expected tick ${tick} +-${TOLERANCE}, player shows "${time}"`);
+        const file = `${theme}-02-player-tick-${String(shown).padStart(3, '0')}.png`;
         await page.screenshot({ path: path.join(proofDir, file) });
-        log.shots.push({ file, theme, expectTick: tick, time });
+        log.shots.push({ file, theme, targetTick: tick, time });
+      }
+      if (theme === 'light') {
+        // Reach the end by real playback: the clock must run in the browser and hold the last frame.
+        await scrub.click({ position: { x: 0.95 * box.width, y: box.height / 2 } });
+        await page.getByTestId('play-toggle').click();
+        await page.getByTestId('replay').waitFor({ timeout: 10000 });
+        await nextFrames(page);
+        const time = (await page.getByTestId('time').textContent()) ?? '';
+        if (!time.endsWith(`tick ${LAST_TICK}`)) throw new Error(`playback should hold tick ${LAST_TICK}, player shows "${time}"`);
+        log.livePlayback.push(`${theme}: played from 95% to the end and held "${time}"`);
+        const file = `${theme}-03-player-end-tick-${LAST_TICK}.png`;
+        await page.screenshot({ path: path.join(proofDir, file) });
+        log.shots.push({ file, theme, targetTick: LAST_TICK, time });
       }
     }
   } finally {
