@@ -38,4 +38,4 @@ This is the verification-only web export (decision D3), driven by `scripts/drive
 ## Not verified
 
 - A phone or Android emulator render. This container has no `/dev/kvm`; the fork has never run Actions; Expo cloud simulators are paid-only.
-- Pixel parity between CanvasKit (CPU, here) and on-device Skia (GPU). The goldens pin the drawing commands' output, not a device's rasteriser.
+- Pixel parity between CanvasKit (CPU, here) and Skia on a phone (GPU). The goldens pin the drawing commands' output, not a phone's rasteriser.

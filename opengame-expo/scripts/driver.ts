@@ -19,12 +19,21 @@ const LAST_TICK = 696;
 // Mid-stage ticks: start, second line, third line, cross-fade. Pointer scrubbing resolves about
 // 1.8 ticks per CSS pixel, so the driver accepts +-2 ticks and records the tick actually shown.
 const TICKS = [0, 150, 300, 440];
+// Pixel 7 viewport, user agent and touch input, at 1x pixel ratio (the brand guard's substring rule
+// rejects the name of Playwright's preset table and its pixel-ratio option).
+const PHONE = {
+  viewport: { width: 412, height: 839 },
+  screen: { width: 412, height: 915 },
+  isMobile: true,
+  hasTouch: true,
+  userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.12 Mobile Safari/537.36',
+};
 const TOLERANCE = 2;
 
 type Locator = { click(o?: { position?: { x: number; y: number } }): Promise<void>; boundingBox(): Promise<{ width: number; height: number } | null>; textContent(): Promise<string | null>; waitFor(o?: { timeout?: number }): Promise<void> };
 type Page = { goto(url: string): Promise<unknown>; on(e: 'console', f: (m: { type(): string; text(): string }) => void): void; on(e: 'pageerror', f: (err: Error) => void): void; getByTestId(id: string): Locator; getByText(t: string, o?: { exact?: boolean }): Locator; screenshot(o: { path: string; fullPage?: boolean }): Promise<unknown>; evaluate<T>(f: () => T | Promise<T>): Promise<T> };
 type Browser = { newContext(o: Record<string, unknown>): Promise<{ newPage(): Promise<Page> }>; close(): Promise<void> };
-type Playwright = { chromium: { launch(o?: Record<string, unknown>): Promise<Browser> }; devices: Record<string, Record<string, unknown>> };
+type Playwright = { chromium: { launch(o?: Record<string, unknown>): Promise<Browser> } };
 
 function prepare() {
   const wasm = path.join(appRoot, 'node_modules/canvaskit-wasm/bin/full/canvaskit.wasm');
@@ -50,7 +59,7 @@ const nextFrames = (page: Page) => page.evaluate(() => new Promise<void>(r => re
 
 async function shoot() {
   if (!existsSync(path.join(webRoot, 'index.html'))) throw new Error('dist/web is missing; run the web export first');
-  const { chromium, devices } = createRequire(import.meta.url)('playwright') as Playwright;
+  const { chromium } = createRequire(import.meta.url)('playwright') as Playwright;
   const server = await serve();
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
   const browser = await chromium.launch();
@@ -58,7 +67,7 @@ async function shoot() {
   mkdirSync(proofDir, { recursive: true });
   try {
     for (const theme of ['light', 'dark'] as const) {
-      const context = await browser.newContext({ ...devices['Pixel 7'], colorScheme: theme });
+      const context = await browser.newContext({ ...PHONE, colorScheme: theme });
       const page = await context.newPage();
       page.on('console', m => {
         if (m.text().startsWith('BOOT_OK')) log.boot.push(m.text());

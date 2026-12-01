@@ -1,11 +1,11 @@
 {
   "entries": [
-    { "path": "docs/opengame-expo/phase-1-grill.md", "kind": "prose-analysis", "reason": "Licence analysis that names the third-party sources it rules out." },
-    { "path": "docs/opengame-expo/phase-1-review.md", "kind": "prose-analysis", "reason": "Review record that quotes the third-party copy it found." },
-    { "path": "docs/opengame-expo/phase-1-spec.md", "kind": "prose-analysis", "reason": "Specification that lists the denied strings." },
-    { "path": "docs/correction-ledger.md", "kind": "prose-analysis", "reason": "Correction record that names the strings added to the denylist." },
-    { "path": "opengame-expo/scripts/licence-guard.ts", "kind": "guard-definition", "reason": "Defines the denylist." },
-    { "path": "opengame-expo/tests/licence-guard.test.ts", "kind": "guard-fixture", "reason": "Fixtures must contain denied strings to prove the guard fails." },
-    { "path": "opengame-expo/package-lock.json", "kind": "generated-metadata", "reason": "npm-generated dependency metadata; third-party package names are not app content." }
+    { "path": "docs/opengame-expo/phase-1-grill.md", "reason": "Licence analysis that names the third-party sources it rules out." },
+    { "path": "docs/opengame-expo/phase-1-review.md", "reason": "Review record that quotes the third-party copy it found." },
+    { "path": "docs/opengame-expo/phase-1-spec.md", "reason": "Specification that lists the denied strings." },
+    { "path": "docs/correction-ledger.md", "reason": "Correction record that names the strings added to the denylist." },
+    { "path": "opengame-expo/scripts/licence-guard.ts", "reason": "Defines the denylist." },
+    { "path": "opengame-expo/tests/licence-guard.test.ts", "reason": "Fixtures must contain denied strings to prove the guard fails." },
+    { "path": "opengame-expo/package-lock.json", "reason": "npm-generated dependency metadata; third-party package names are not app content." }
   ]
 }

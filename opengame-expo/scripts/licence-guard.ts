@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
 
 export type Violation = { file: string; rule: string; message: string };
 export type Banned = { hashes: Map<string, string> };
@@ -45,12 +46,11 @@ export const BRANDS: readonly string[] = [
   'Claude', 'Anthropic', 'Devi', 'Lark', 'Granola', 'Google', 'Glean', 'Bolt', 'Xiaomi', 'HyperOS', 'Webflow', 'Browser Company',
   'ChatGPT', 'Gmail', 'Cursor',
 ];
-// The brand rule covers the whole app tree and the app's documentation, not only app source.
+// The brand rule covers every file of the app tree and the app's documentation, of any type.
 export const BRAND_SCAN_ROOTS: readonly string[] = ['opengame-expo', 'docs/opengame-expo', 'docs/correction-ledger.md'];
-const BRAND_PATTERN = new RegExp(`\\b(?:${BRANDS.map(b => b.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')})\\b`, 'i');
-const TEXT_EXT = /\.(tsx?|jsx?|mjs|cjs|json|md|txt|ya?ml|html|css)$/i;
-export type BrandAllowKind = 'prose-analysis' | 'guard-definition' | 'guard-fixture' | 'generated-metadata';
-export type BrandAllowEntry = { path: string; kind: BrandAllowKind; reason: string };
+// Generated or installed folders, each git-ignored by opengame-expo/.gitignore. Nothing else is skipped.
+export const BRAND_SKIP: readonly string[] = ['opengame-expo/.expo', 'opengame-expo/dist', 'opengame-expo/node_modules'];
+export type BrandAllowEntry = { path: string; reason: string };
 const GENERATED_TOKENS = path.join('src', 'theme', 'tokens.ts');
 const SKIP_DIRS = new Set(['node_modules', '.git', '.expo', 'dist']);
 const CODE_EXT = /\.(tsx?|jsx?|mjs|cjs)$/;
@@ -141,9 +141,83 @@ export function scan(appRoot: string, banned: Banned = { hashes: new Map(Object.
 }
 
 const toPosix = (p: string) => p.split(path.sep).join('/');
+const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
+// "ChatGPT" -> Chat|GPT, "HyperOS" -> Hyper|OS, "Browser Company" -> Browser|Company.
+const brandPieces = (brand: string) =>
+  brand.split(/\s+/).flatMap(word => word.match(/[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+/g) ?? [word]);
+// Case-insensitive substrings; spaces, dashes, dots or underscores may separate a brand's pieces.
+const BRAND_MATCHERS = BRANDS.map(brand => new RegExp(brandPieces(brand).map(escapeRe).join('[\\s_.\\-]*'), 'i'));
+
+// Joins split strings ('Chat' + 'GPT', ['Chat', 'GPT'], `${'Chat'}${'GPT'}`) and removes the CSS
+// cursor property, the only generic exemption.
+export function normaliseForBrands(text: string): string {
+  return text
+    .replace(/\}\s*\$\{/g, '')
+    .replace(/(['"`])\s*[+,]?\s*(['"`])/g, '')
+    .replace(/(^|[\s{;'"])cursor\s*:/gm, '$1');
+}
+
+export function findBrand(text: string): string | null {
+  const normalised = normaliseForBrands(text);
+  for (const matcher of BRAND_MATCHERS) {
+    const hit = matcher.exec(normalised);
+    if (hit) return hit[0];
+  }
+  return null;
+}
+
+const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+// Text metadata of a PNG (tEXt, zTXt, iTXt chunks), or null if the buffer is not a PNG.
+export function pngText(buffer: Buffer): string | null {
+  if (buffer.length < 8 || !buffer.subarray(0, 8).equals(PNG_SIGNATURE)) return null;
+  const parts: string[] = [];
+  for (let at = 8; at + 8 <= buffer.length;) {
+    const length = buffer.readUInt32BE(at);
+    const type = buffer.toString('latin1', at + 4, at + 8);
+    const data = buffer.subarray(at + 8, at + 8 + length);
+    at += 12 + length;
+    const nul = data.indexOf(0);
+    try {
+      if (type === 'tEXt') parts.push(data.toString('latin1').replace(/\0/g, ' '));
+      else if (type === 'zTXt') parts.push(data.toString('latin1', 0, nul), inflateSync(data.subarray(nul + 2)).toString('latin1'));
+      else if (type === 'iTXt') {
+        const language = data.indexOf(0, nul + 3);
+        const translated = data.indexOf(0, language + 1);
+        const body = data.subarray(translated + 1);
+        parts.push(data.toString('latin1', 0, nul), data.toString('utf8', nul + 3, translated), (data[nul + 1] ? inflateSync(body) : body).toString('utf8'));
+      }
+    } catch {
+      parts.push(data.toString('latin1'));
+    }
+    if (type === 'IEND') break;
+  }
+  return parts.join('\n');
+}
+
+// Text to scan: PNG metadata for PNGs, nothing for other binaries (a NUL in the first 8 KB), else the file.
+export function brandText(file: string): string | null {
+  const buffer = readFileSync(file);
+  const png = pngText(buffer);
+  if (png !== null) return png;
+  if (buffer.subarray(0, 8000).includes(0)) return null;
+  return buffer.toString('utf8');
+}
 
 function brandHit(file: string): string | null {
-  return readFileSync(file, 'utf8').match(BRAND_PATTERN)?.[0] ?? null;
+  const text = brandText(file);
+  return text === null ? null : findBrand(text);
+}
+
+function walkAll(dir: string, repoRoot: string, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!BRAND_SKIP.includes(toPosix(path.relative(repoRoot, full)))) walkAll(full, repoRoot, out);
+    } else if (entry.isFile()) out.push(full);
+  }
+  return out;
 }
 
 export function loadBrandAllowlist(appRoot: string): BrandAllowEntry[] {
@@ -151,17 +225,16 @@ export function loadBrandAllowlist(appRoot: string): BrandAllowEntry[] {
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')).entries as BrandAllowEntry[]) : [];
 }
 
-// Every text file under the roots (repo-relative), except allowlisted paths, must be free of brand strings.
+// Every file under the roots (repo-relative), except exact allowlisted files, must be free of brand strings.
 export function scanBrands(repoRoot: string, roots: readonly string[] = BRAND_SCAN_ROOTS, allowlist: readonly BrandAllowEntry[] = []): Violation[] {
   const exempt = new Set(allowlist.map(entry => entry.path));
   const violations: Violation[] = [];
   for (const root of roots) {
     const abs = path.join(repoRoot, root);
     if (!existsSync(abs)) continue;
-    const files = statSync(abs).isDirectory() ? walk(abs) : [abs];
-    for (const file of files) {
+    for (const file of statSync(abs).isDirectory() ? walkAll(abs, repoRoot) : [abs]) {
       const rel = toPosix(path.relative(repoRoot, file));
-      if (!TEXT_EXT.test(file) || exempt.has(rel)) continue;
+      if (exempt.has(rel)) continue;
       const hit = brandHit(file);
       if (hit) violations.push({ file: rel, rule: 'brand-string', message: `contains "${hit}", a third-party brand or its advertisement copy` });
     }
@@ -169,27 +242,25 @@ export function scanBrands(repoRoot: string, roots: readonly string[] = BRAND_SC
   return violations;
 }
 
-const ALLOW_RULES: Record<BrandAllowKind, { test: (p: string) => boolean; requirement: string }> = {
-  'prose-analysis': { test: p => p.endsWith('.md'), requirement: 'prose-analysis entries must be Markdown files' },
-  'guard-definition': { test: p => p === 'opengame-expo/scripts/licence-guard.ts', requirement: 'guard-definition entries must be opengame-expo/scripts/licence-guard.ts' },
-  'guard-fixture': { test: p => /^opengame-expo\/tests\/licence-guard[^/]*\.test\.ts$/.test(p), requirement: 'guard-fixture entries must be opengame-expo/tests/licence-guard*.test.ts' },
-  'generated-metadata': { test: p => p === 'opengame-expo/package-lock.json', requirement: 'generated-metadata entries must be opengame-expo/package-lock.json' },
-};
-
-// The allowlist must stay explicit and minimal: every entry exists, needs the exemption, and fits its kind.
+// The allowlist holds exact files only, each with a reason, and every entry must still be needed.
 export function validateBrandAllowlist(repoRoot: string, allowlist: readonly BrandAllowEntry[]): string[] {
   const problems: string[] = [];
   const seen = new Set<string>();
   for (const entry of allowlist) {
-    const abs = path.join(repoRoot, entry.path);
     const say = (problem: string) => problems.push(`${entry.path}: ${problem}`);
+    if (/[*?[\]{}]/.test(entry.path)) {
+      say('must be an exact file path, not a pattern');
+      continue;
+    }
+    const abs = path.join(repoRoot, entry.path);
     if (!existsSync(abs)) {
       say('does not exist');
       continue;
     }
-    const rule = ALLOW_RULES[entry.kind];
-    if (!rule) say(`unknown kind "${entry.kind}"`);
-    else if (!rule.test(entry.path)) say(rule.requirement);
+    if (statSync(abs).isDirectory()) {
+      say('must be a file, not a directory');
+      continue;
+    }
     if (!BRAND_SCAN_ROOTS.some(root => entry.path === root || entry.path.startsWith(`${root}/`))) say('is outside the brand scan roots');
     if (!entry.reason?.trim()) say('needs a reason');
     if (!brandHit(abs)) say('contains no brand string; remove the entry');
