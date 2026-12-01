@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadBanned, scan } from '../scripts/licence-guard.ts';
+import { BRAND_SCAN_ROOTS, BRANDS, loadBanned, loadBrandAllowlist, scan, scanBrands, validateBrandAllowlist, type BrandAllowEntry } from '../scripts/licence-guard.ts';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(appRoot, '..');
@@ -103,15 +103,85 @@ test('dependencies outside spec section 6 fail', () => {
   assert.deepEqual(rules(dir), ['unapproved-dependency']);
 });
 
-test('brand strings and advertisement copy fail in app source', () => {
-  const brand = ['Think out loud with', 'Claude'].join(' ');
-  const copy = ['Morning,', 'Devi.'].join(' ');
-  const dir = fixture('brands', {
-    'App.tsx': `export const title = '${brand}';\n`,
-    'src/templates/voice.ts': `export const line = '${copy}';\n`,
-    'tests/fixture.ts': `export const allowedInTests = '${brand}';\n`,
+// Brand fixtures below contain banned strings on purpose. This file is on the brand allowlist
+// as kind "guard-fixture" (opengame-expo/brand-allowlist.json), which exempts it from the brand rule only.
+function repoFixture(name: string, files: Record<string, string>): string {
+  return fixture(name, files);
+}
+const brandFiles = (root: string, allow: BrandAllowEntry[] = []) =>
+  scanBrands(root, BRAND_SCAN_ROOTS, allow).map(v => v.file).sort();
+
+test('the brand denylist includes ChatGPT, Gmail and Cursor', () => {
+  for (const brand of ['ChatGPT', 'Gmail', 'Cursor']) assert.ok(BRANDS.includes(brand), `${brand} missing from BRANDS`);
+});
+
+test('brand strings fail anywhere in the tree: app, tests, scripts, proof docs, config and app docs', () => {
+  const root = repoFixture('brands-tree', {
+    'opengame-expo/App.tsx': "export const title = 'Think out loud with Claude';\n",
+    'opengame-expo/tests/helper.test.ts': "export const inbox = 'Gmail';\n",
+    'opengame-expo/scripts/tool.ts': "export const bot = 'ChatGPT';\n",
+    'opengame-expo/proof/m9/README.md': 'Recorded with Cursor.\n',
+    'opengame-expo/app.json': JSON.stringify({ expo: { name: 'Morning, Devi.' } }),
+    'opengame-expo/src/lower.ts': "export const style = { cursor: 'pointer' };\n",
+    'docs/opengame-expo/notes.md': 'Inspired by Granola.\n',
+    'docs/correction-ledger.md': 'No brands here.\n',
+    'opengame-expo/assets/poster.png': 'Claude (binary files are not text-scanned)',
   });
-  assert.deepEqual(rules(dir), ['brand-string', 'brand-string']);
+  assert.deepEqual(brandFiles(root), [
+    'docs/opengame-expo/notes.md',
+    'opengame-expo/App.tsx',
+    'opengame-expo/app.json',
+    'opengame-expo/proof/m9/README.md',
+    'opengame-expo/scripts/tool.ts',
+    'opengame-expo/src/lower.ts',
+    'opengame-expo/tests/helper.test.ts',
+  ]);
+});
+
+test('allowlisted files are exempt from the brand rule only', () => {
+  const root = repoFixture('brands-allowed', {
+    'docs/opengame-expo/analysis.md': 'The reference is a Claude advertisement.\n',
+    'opengame-expo/tests/licence-guard.test.ts': `export const x = 'Gmail';\nimport { WebView } from '${WEBVIEW}';\n`,
+  });
+  const allow: BrandAllowEntry[] = [
+    { path: 'docs/opengame-expo/analysis.md', kind: 'prose-analysis', reason: 'licence analysis' },
+    { path: 'opengame-expo/tests/licence-guard.test.ts', kind: 'guard-fixture', reason: 'guard fixtures' },
+  ];
+  assert.deepEqual(brandFiles(root, allow), []);
+  assert.deepEqual(rules(path.join(root, 'opengame-expo')), ['banned-import']);
+});
+
+test('the brand allowlist rejects stale, unneeded and mis-kinded entries', () => {
+  const root = repoFixture('brands-allowlist', {
+    'docs/opengame-expo/clean.md': 'Nothing to exempt.\n',
+    'opengame-expo/src/copy.ts': "export const a = 'Webflow';\n",
+    'opengame-expo/notes.txt': 'Xiaomi\n',
+  });
+  const problems = validateBrandAllowlist(root, [
+    { path: 'docs/opengame-expo/missing.md', kind: 'prose-analysis', reason: 'r' },
+    { path: 'docs/opengame-expo/clean.md', kind: 'prose-analysis', reason: 'r' },
+    { path: 'opengame-expo/src/copy.ts', kind: 'prose-analysis', reason: 'r' },
+    { path: 'opengame-expo/src/copy.ts', kind: 'guard-fixture', reason: 'r' },
+    { path: 'opengame-expo/notes.txt', kind: 'convenience' as BrandAllowEntry['kind'], reason: 'r' },
+    { path: 'opengame-expo/notes.txt', kind: 'generated-metadata', reason: ' ' },
+  ]);
+  assert.deepEqual(problems, [
+    'docs/opengame-expo/missing.md: does not exist',
+    'docs/opengame-expo/clean.md: contains no brand string; remove the entry',
+    'opengame-expo/src/copy.ts: prose-analysis entries must be Markdown files',
+    'opengame-expo/src/copy.ts: guard-fixture entries must be opengame-expo/tests/licence-guard*.test.ts',
+    'opengame-expo/src/copy.ts: listed more than once',
+    'opengame-expo/notes.txt: unknown kind "convenience"',
+    'opengame-expo/notes.txt: generated-metadata entries must be opengame-expo/package-lock.json',
+    'opengame-expo/notes.txt: needs a reason',
+    'opengame-expo/notes.txt: listed more than once',
+  ]);
+});
+
+test('the real tree passes the brand scan with the committed, valid allowlist', () => {
+  const allow = loadBrandAllowlist(appRoot);
+  assert.deepEqual(validateBrandAllowlist(repoRoot, allow), []);
+  assert.deepEqual(scanBrands(repoRoot, BRAND_SCAN_ROOTS, allow), []);
 });
 
 test('literal colours fail in app source but not in the generated tokens file', () => {

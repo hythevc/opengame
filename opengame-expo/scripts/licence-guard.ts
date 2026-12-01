@@ -39,8 +39,18 @@ const WEBVIEW_PACKAGES = ['react-native-webview', '@expo/dom-webview', '@expo/we
 // Dispatcher decision D3: a web export may prove milestone 2, as a verification harness only.
 // These may appear only in devDependencies and must never be imported by app source.
 export const WEB_VERIFY_PACKAGES = ['react-dom', 'react-native-web', '@expo/metro-runtime'];
-// Brands of the third-party advertisements behind the catalog templates, plus their on-screen copy.
-const BRANDS = ['Claude', 'Anthropic', 'Devi', 'Lark', 'Granola', 'Google', 'Glean', 'Bolt', 'Xiaomi', 'HyperOS', 'Webflow', 'Browser Company'];
+// Brands of the third-party advertisements behind the catalog templates, their on-screen copy,
+// and the third-party products whose icons ship in a catalog template (a28f0e5d).
+export const BRANDS: readonly string[] = [
+  'Claude', 'Anthropic', 'Devi', 'Lark', 'Granola', 'Google', 'Glean', 'Bolt', 'Xiaomi', 'HyperOS', 'Webflow', 'Browser Company',
+  'ChatGPT', 'Gmail', 'Cursor',
+];
+// The brand rule covers the whole app tree and the app's documentation, not only app source.
+export const BRAND_SCAN_ROOTS: readonly string[] = ['opengame-expo', 'docs/opengame-expo', 'docs/correction-ledger.md'];
+const BRAND_PATTERN = new RegExp(`\\b(?:${BRANDS.map(b => b.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')})\\b`, 'i');
+const TEXT_EXT = /\.(tsx?|jsx?|mjs|cjs|json|md|txt|ya?ml|html|css)$/i;
+export type BrandAllowKind = 'prose-analysis' | 'guard-definition' | 'guard-fixture' | 'generated-metadata';
+export type BrandAllowEntry = { path: string; kind: BrandAllowKind; reason: string };
 const GENERATED_TOKENS = path.join('src', 'theme', 'tokens.ts');
 const SKIP_DIRS = new Set(['node_modules', '.git', '.expo', 'dist']);
 const CODE_EXT = /\.(tsx?|jsx?|mjs|cjs)$/;
@@ -87,7 +97,6 @@ export function scan(appRoot: string, banned: Banned = { hashes: new Map(Object.
     violations.push({ file: path.relative(appRoot, file) || '.', rule, message });
   const importOf = (pkg: string) =>
     new RegExp(`(?:from\\s*|import\\s*\\(?\\s*|require\\s*\\(\\s*)['"]${escape(pkg)}(?:/[^'"]*)?['"]`);
-  const brandPattern = new RegExp(`\\b(?:${BRANDS.map(escape).join('|')})\\b`, 'i');
 
   for (const file of walk(appRoot)) {
     const name = path.basename(file);
@@ -103,8 +112,6 @@ export function scan(appRoot: string, banned: Banned = { hashes: new Map(Object.
       if (appSource) for (const pkg of WEB_VERIFY_PACKAGES) if (importOf(pkg).test(text)) add(file, 'banned-import', `imports ${pkg}; web packages are for the verification export only`);
       if (/^\s*['"]use dom['"]/m.test(text)) add(file, 'banned-import', "'use dom' renders through a WebView");
       if (appSource) {
-        const brand = text.match(brandPattern);
-        if (brand) add(file, 'brand-string', `contains "${brand[0]}", a third-party brand or its advertisement copy`);
         if (rel !== GENERATED_TOKENS && COLOUR_LITERAL.test(text)) {
           add(file, 'colour-literal', 'uses a literal colour; take it from src/theme/tokens.ts, generated from packages/design-system/tokens.json');
         }
@@ -133,10 +140,74 @@ export function scan(appRoot: string, banned: Banned = { hashes: new Map(Object.
   return violations;
 }
 
+const toPosix = (p: string) => p.split(path.sep).join('/');
+
+function brandHit(file: string): string | null {
+  return readFileSync(file, 'utf8').match(BRAND_PATTERN)?.[0] ?? null;
+}
+
+export function loadBrandAllowlist(appRoot: string): BrandAllowEntry[] {
+  const file = path.join(appRoot, 'brand-allowlist.json');
+  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')).entries as BrandAllowEntry[]) : [];
+}
+
+// Every text file under the roots (repo-relative), except allowlisted paths, must be free of brand strings.
+export function scanBrands(repoRoot: string, roots: readonly string[] = BRAND_SCAN_ROOTS, allowlist: readonly BrandAllowEntry[] = []): Violation[] {
+  const exempt = new Set(allowlist.map(entry => entry.path));
+  const violations: Violation[] = [];
+  for (const root of roots) {
+    const abs = path.join(repoRoot, root);
+    if (!existsSync(abs)) continue;
+    const files = statSync(abs).isDirectory() ? walk(abs) : [abs];
+    for (const file of files) {
+      const rel = toPosix(path.relative(repoRoot, file));
+      if (!TEXT_EXT.test(file) || exempt.has(rel)) continue;
+      const hit = brandHit(file);
+      if (hit) violations.push({ file: rel, rule: 'brand-string', message: `contains "${hit}", a third-party brand or its advertisement copy` });
+    }
+  }
+  return violations;
+}
+
+const ALLOW_RULES: Record<BrandAllowKind, { test: (p: string) => boolean; requirement: string }> = {
+  'prose-analysis': { test: p => p.endsWith('.md'), requirement: 'prose-analysis entries must be Markdown files' },
+  'guard-definition': { test: p => p === 'opengame-expo/scripts/licence-guard.ts', requirement: 'guard-definition entries must be opengame-expo/scripts/licence-guard.ts' },
+  'guard-fixture': { test: p => /^opengame-expo\/tests\/licence-guard[^/]*\.test\.ts$/.test(p), requirement: 'guard-fixture entries must be opengame-expo/tests/licence-guard*.test.ts' },
+  'generated-metadata': { test: p => p === 'opengame-expo/package-lock.json', requirement: 'generated-metadata entries must be opengame-expo/package-lock.json' },
+};
+
+// The allowlist must stay explicit and minimal: every entry exists, needs the exemption, and fits its kind.
+export function validateBrandAllowlist(repoRoot: string, allowlist: readonly BrandAllowEntry[]): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of allowlist) {
+    const abs = path.join(repoRoot, entry.path);
+    const say = (problem: string) => problems.push(`${entry.path}: ${problem}`);
+    if (!existsSync(abs)) {
+      say('does not exist');
+      continue;
+    }
+    const rule = ALLOW_RULES[entry.kind];
+    if (!rule) say(`unknown kind "${entry.kind}"`);
+    else if (!rule.test(entry.path)) say(rule.requirement);
+    if (!BRAND_SCAN_ROOTS.some(root => entry.path === root || entry.path.startsWith(`${root}/`))) say('is outside the brand scan roots');
+    if (!entry.reason?.trim()) say('needs a reason');
+    if (!brandHit(abs)) say('contains no brand string; remove the entry');
+    if (seen.has(entry.path)) say('listed more than once');
+    seen.add(entry.path);
+  }
+  return problems;
+}
+
 function main() {
   const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const repoRoot = path.resolve(appRoot, '..');
-  const violations = scan(appRoot, loadBanned(repoRoot));
+  const allowlist = loadBrandAllowlist(appRoot);
+  const violations = [
+    ...scan(appRoot, loadBanned(repoRoot)),
+    ...scanBrands(repoRoot, BRAND_SCAN_ROOTS, allowlist).map(v => ({ ...v, file: path.relative(appRoot, path.join(repoRoot, v.file)) })),
+    ...validateBrandAllowlist(repoRoot, allowlist).map(message => ({ file: 'brand-allowlist.json', rule: 'brand-allowlist', message })),
+  ];
   if (violations.length === 0) {
     console.log(`licence-guard: OK (${path.relative(repoRoot, appRoot)}/ clean)`);
     return;
