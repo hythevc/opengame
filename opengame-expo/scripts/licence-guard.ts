@@ -209,7 +209,7 @@ function main() {
     ...validateBrandAllowlist(repoRoot, allowlist).map(message => ({ file: 'brand-allowlist.json', rule: 'brand-allowlist', message })),
   ];
   if (violations.length === 0) {
-    console.log(`licence-guard: OK (${path.relative(repoRoot, appRoot)}/ clean)`);
+    console.log(`licence-guard: OK (${path.relative(repoRoot, appRoot)}/ clean; brand scan: ${BRAND_SCAN_ROOTS.join(', ')}; ${allowlist.length} allowlisted files)`);
     return;
   }
   for (const v of violations) console.error(`licence-guard: ${v.rule}: ${v.file} ${v.message}. See ${LEDGER}.`);
