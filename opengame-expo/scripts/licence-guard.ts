@@ -143,31 +143,105 @@ export function scan(appRoot: string, banned: Banned = { hashes: new Map(Object.
 const toPosix = (p: string) => p.split(path.sep).join('/');
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
-// "ChatGPT" -> Chat|GPT, "HyperOS" -> Hyper|OS, "Browser Company" -> Browser|Company.
-const brandPieces = (brand: string) =>
-  brand.split(/\s+/).flatMap(word => word.match(/[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+/g) ?? [word]);
-// Case-insensitive substrings; spaces, dashes, dots or underscores may separate a brand's pieces.
-const BRAND_MATCHERS = BRANDS.map(brand => new RegExp(brandPieces(brand).map(escapeRe).join('[\\s_.\\-]*'), 'i'));
+// Brand letters may be separated by up to two of these characters ("G mail", "Cur-sor", "Chat/GPT").
+const SEPARATORS = '[ \\t_.\\-/\\\\|+\\u00B7]{0,2}';
+const BRAND_MATCHERS = BRANDS.map(brand => new RegExp([...brand.replace(/\s+/g, '')].map(escapeRe).join(SEPARATORS), 'gi'));
 
-// Joins split strings ('Chat' + 'GPT', ['Chat', 'GPT'], `${'Chat'}${'GPT'}`) and removes the CSS
-// cursor property, the only generic exemption.
-export function normaliseForBrands(text: string): string {
-  return text
-    .replace(/\}\s*\$\{/g, '')
-    .replace(/(['"`])\s*[+,]?\s*(['"`])/g, '')
-    .replace(/(^|[\s{;'"])cursor\s*:/gm, '$1');
+// Ordinary words that contain a brand. A match passes only when it lies wholly inside one of these exact
+// words (camelCase parts count as words: isDevice -> is, Device). Reviewed list; tests pin its shape.
+export const ALLOWED_WORDS: readonly string[] = [
+  'bolted', 'cursory', 'deviate', 'deviated', 'deviates', 'deviating', 'deviation', 'deviations', 'device', 'devices',
+  'devil', 'devils', 'devise', 'devised', 'devising', 'gleaned', 'gleaning', 'larkspur', 'precursor', 'precursors',
+  'skylark', 'skylarks', 'thunderbolt', 'thunderbolts', 'unbolted',
+];
+const ALLOWED = new Set(ALLOWED_WORDS);
+
+// Cyrillic and Greek letters that look like Latin ones.
+const CONFUSABLES: Record<string, string> = {
+  'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i', 'ј': 'j',
+  'ѕ': 's', 'ԁ': 'd', 'һ': 'h', 'ӏ': 'l', 'ԛ': 'q', 'ԝ': 'w', 'А': 'A', 'В': 'B', 'Е': 'E',
+  'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', 'У': 'Y',
+  'І': 'I', 'Ј': 'J', 'Ѕ': 'S', 'Ԍ': 'G', 'α': 'a', 'ο': 'o', 'ρ': 'p', 'ν': 'v', 'ι': 'i',
+  'κ': 'k', 'τ': 't', 'υ': 'u', 'ε': 'e', 'Α': 'A', 'Β': 'B', 'Ε': 'E', 'Ζ': 'Z', 'Η': 'H',
+  'Ι': 'I', 'Κ': 'K', 'Μ': 'M', 'Ν': 'N', 'Ο': 'O', 'Ρ': 'P', 'Τ': 'T', 'Υ': 'Y', 'Χ': 'X',
+  'Ϲ': 'C', 'ϲ': 'c', 'ı': 'i', 'ℓ': 'l', 'ɡ': 'g',
+};
+
+const codePoint = (digits: string, radix: number) => {
+  const n = parseInt(digits, radix);
+  return Number.isFinite(n) && n <= 0x10ffff ? String.fromCodePoint(n) : '';
+};
+
+// The CSS cursor property is the only generic exemption: lowercase "cursor:" with a CSS cursor value,
+// in .css declarations or in a style object ({ cursor: 'pointer' }), never inside comments.
+const CURSOR_VALUE = '(?:auto|default|none|context-menu|help|pointer|progress|wait|cell|crosshair|text|vertical-text|alias|copy|move|no-drop|not-allowed|grab|grabbing|all-scroll|col-resize|row-resize|[nesw]{1,2}-resize|ew-resize|ns-resize|nesw-resize|nwse-resize|zoom-in|zoom-out|inherit|initial|unset|revert|revert-layer)';
+const CSS_CURSOR = new RegExp(`(^|[\\s{;])cursor(\\s*:\\s*(?:url\\([^)]*\\)[^,;}]*,\\s*)*${CURSOR_VALUE})(?=\\s*(?:!important)?\\s*(?:[;}]|$))`, 'gm');
+const STYLE_CURSOR = new RegExp(`(^|[\\s{,])cursor(\\s*:\\s*(['"])${CURSOR_VALUE}\\3)`, 'gm');
+
+function exemptCssCursor(text: string, file: string): string {
+  const ext = path.extname(file).toLowerCase();
+  const declaration = ext === '.css' ? CSS_CURSOR : /^\.(tsx?|jsx?|mjs|cjs)$/.test(ext) ? STYLE_CURSOR : null;
+  if (!declaration) return text;
+  const comments = ext === '.css' ? /\/\*[\s\S]*?\*\//g : /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+  const drop = (code: string) => code.replace(declaration, (_m, before: string, rest: string) => before + rest);
+  let out = '';
+  let last = 0;
+  for (const comment of text.matchAll(comments)) {
+    out += drop(text.slice(last, comment.index)) + comment[0];
+    last = comment.index + comment[0].length;
+  }
+  return out + drop(text.slice(last));
 }
 
-export function findBrand(text: string): string | null {
-  const normalised = normaliseForBrands(text);
+// Decodes escapes, folds Unicode (NFKD, marks, lookalikes), strips invisible and control characters,
+// applies the CSS cursor exemption, then joins split strings ('Chat' + 'GPT', 'Cur'.concat('sor'), ...).
+export function normaliseForBrands(text: string, file = ''): string {
+  const folded = text
+    .replace(/\\u\{([0-9a-f]{1,6})\}/gi, (_m, h: string) => codePoint(h, 16))
+    .replace(/\\u([0-9a-f]{4})/gi, (_m, h: string) => codePoint(h, 16))
+    .replace(/\\x([0-9a-f]{2})/gi, (_m, h: string) => codePoint(h, 16))
+    .replace(/&#x([0-9a-f]{1,6});/gi, (_m, h: string) => codePoint(h, 16))
+    .replace(/&#(\d{1,7});/g, (_m, d: string) => codePoint(d, 10))
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[\p{Cf}\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/gu, '')
+    .replace(/[Ͱ-ϿЀ-ԯıℓɡ]/g, c => CONFUSABLES[c] ?? c);
+  return exemptCssCursor(folded, file)
+    .replace(/\}\s*\$\{/g, '')
+    .replace(/(['"`])\s*\.concat\(\s*(['"`])/g, '')
+    .replace(/(['"`])\s*[+,]?\s*(['"`])/g, '');
+}
+
+const WORD = /[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+/g;
+
+export function findBrand(text: string, file = ''): string | null {
+  const normalised = normaliseForBrands(text, file);
+  const words = [...normalised.matchAll(WORD)].map(w => [w.index, w.index + w[0].length] as const);
   for (const matcher of BRAND_MATCHERS) {
-    const hit = matcher.exec(normalised);
-    if (hit) return hit[0];
+    matcher.lastIndex = 0;
+    for (let hit = matcher.exec(normalised); hit; hit = matcher.exec(normalised)) {
+      const start = hit.index;
+      const end = start + hit[0].length;
+      const word = words.find(([s, e]) => s <= start && end <= e);
+      if (!word || !ALLOWED.has(normalised.slice(word[0], word[1]).toLowerCase())) return hit[0];
+      matcher.lastIndex = start + 1;
+    }
   }
   return null;
 }
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const bytes = (...expected: number[]) => (b: Buffer) => expected.every((v, i) => b[i] === v);
+const ascii = (expected: string, offset = 0) => (b: Buffer) => b.toString('latin1', offset, offset + expected.length) === expected;
+// Known binary formats are skipped only when the file's own signature matches its extension.
+export const BINARY_SIGNATURES: Record<string, (b: Buffer) => boolean> = {
+  jpg: bytes(0xff, 0xd8, 0xff), jpeg: bytes(0xff, 0xd8, 0xff), gif: ascii('GIF8'),
+  webp: b => ascii('RIFF')(b) && ascii('WEBP', 8)(b), gz: bytes(0x1f, 0x8b), tgz: bytes(0x1f, 0x8b), zip: ascii('PK\u0003\u0004'),
+  ttf: b => bytes(0, 1, 0, 0)(b) || ascii('true')(b), otf: ascii('OTTO'), woff: ascii('wOFF'), woff2: ascii('wOF2'),
+  wasm: ascii('\u0000asm'), hbc: bytes(0xc6, 0x1f, 0xbc, 0x03, 0xc1, 0x03, 0x19, 0x1f),
+  m4a: ascii('ftyp', 4), mp4: ascii('ftyp', 4), mov: ascii('ftyp', 4), mp3: b => ascii('ID3')(b) || (b[0] === 0xff && ((b[1] ?? 0) & 0xe0) === 0xe0),
+  ico: bytes(0, 0, 1, 0), pdf: ascii('%PDF-'),
+};
 
 // Text metadata of a PNG (tEXt, zTXt, iTXt chunks), or null if the buffer is not a PNG.
 export function pngText(buffer: Buffer): string | null {
@@ -196,18 +270,21 @@ export function pngText(buffer: Buffer): string | null {
   return parts.join('\n');
 }
 
-// Text to scan: PNG metadata for PNGs, nothing for other binaries (a NUL in the first 8 KB), else the file.
+// Text to scan. PNGs: their text metadata. Files with a NUL byte: skipped only when they are a known binary
+// format whose signature matches the extension; otherwise read as UTF-8 (NULs removed) and as UTF-16 LE/BE.
 export function brandText(file: string): string | null {
   const buffer = readFileSync(file);
   const png = pngText(buffer);
   if (png !== null) return png;
-  if (buffer.subarray(0, 8000).includes(0)) return null;
-  return buffer.toString('utf8');
+  if (!buffer.subarray(0, 8000).includes(0)) return buffer.toString('utf8');
+  if (BINARY_SIGNATURES[path.extname(file).slice(1).toLowerCase()]?.(buffer)) return null;
+  const even = buffer.length % 2 ? Buffer.concat([buffer, Buffer.alloc(1)]) : Buffer.from(buffer);
+  return [buffer.toString('utf8'), buffer.toString('utf16le'), even.swap16().toString('utf16le')].join('\n');
 }
 
 function brandHit(file: string): string | null {
   const text = brandText(file);
-  return text === null ? null : findBrand(text);
+  return text === null ? null : findBrand(text, file);
 }
 
 function walkAll(dir: string, repoRoot: string, out: string[] = []): string[] {
@@ -250,6 +327,14 @@ export function validateBrandAllowlist(repoRoot: string, allowlist: readonly Bra
     const say = (problem: string) => problems.push(`${entry.path}: ${problem}`);
     if (/[*?[\]{}]/.test(entry.path)) {
       say('must be an exact file path, not a pattern');
+      continue;
+    }
+    if (/^opengame-expo\/(src\/|App\.tsx$|index\.ts$)/.test(entry.path)) {
+      say('app source cannot be allowlisted');
+      continue;
+    }
+    if (entry.path.startsWith('opengame-expo/proof/')) {
+      say('proof prose cannot be allowlisted');
       continue;
     }
     const abs = path.join(repoRoot, entry.path);

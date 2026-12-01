@@ -6,7 +6,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
-import { BRAND_SCAN_ROOTS, BRAND_SKIP, BRANDS, loadBanned, loadBrandAllowlist, scan, scanBrands, validateBrandAllowlist, type BrandAllowEntry } from '../scripts/licence-guard.ts';
+import { ALLOWED_WORDS, BRAND_SCAN_ROOTS, BRAND_SKIP, BRANDS, loadBanned, loadBrandAllowlist, scan, scanBrands, validateBrandAllowlist, type BrandAllowEntry } from '../scripts/licence-guard.ts';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(appRoot, '..');
@@ -159,7 +159,7 @@ test('PNG text metadata (tEXt, zTXt, iTXt) is scanned; other binaries are skippe
   writeFileSync(path.join(dir, 'itxt.png'), png([['iTXt', Buffer.concat([latin('Comment\0\x01\0\0\0'), deflateSync(Buffer.from('Cursor', 'utf8'))])]]));
   writeFileSync(path.join(dir, 'itxt-plain.png'), png([['iTXt', Buffer.concat([latin('Title\0\0\0en\0\0'), Buffer.from('Claude', 'utf8')])]]));
   writeFileSync(path.join(dir, 'clean.png'), png([['tEXt', latin('Software\0OpenGame')]]));
-  writeFileSync(path.join(dir, 'blob.bin'), Buffer.concat([Buffer.from([0, 1, 2, 0]), latin('Claude')]));
+  writeFileSync(path.join(dir, 'photo.webp'), Buffer.concat([latin('RIFF\0\0\0\0WEBP\0'), latin('Claude')]));
   assert.deepEqual(brandFiles(root), ['opengame-expo/assets/itxt-plain.png', 'opengame-expo/assets/itxt.png', 'opengame-expo/assets/text.png', 'opengame-expo/assets/ztxt.png']);
 });
 
@@ -177,7 +177,6 @@ test('brands match as case-insensitive substrings, including camelCase and split
     'upper.txt': 'CLAUDE\n',
     'hook.ts': 'export const useCursor = () => null;\n',
     'prose-colon.md': 'Cursor: an editor.\n',
-    'precursor.css': '.a { precursor: x; }\n',
     'hyper.md': 'Hyper OS\n',
     'company.md': 'browsercompany\n',
   };
@@ -185,14 +184,89 @@ test('brands match as case-insensitive substrings, including camelCase and split
   assert.deepEqual(brandFiles(root), Object.keys(variants).map(f => `opengame-expo/v/${f}`).sort());
 });
 
-test('the only generic exemption is the CSS cursor property', () => {
+test('cursor exemption: lowercase CSS property with a CSS cursor value, in .css files or style objects only', () => {
   const root = fixture('brands-css-cursor', {
-    'opengame-expo/web/style.css': '.button { cursor: pointer; }\n.link{cursor :default}\n',
-    'opengame-expo/src/style.ts': "export const style = { cursor: 'pointer' };\n",
+    'opengame-expo/web/a.css': '.a { cursor: pointer; }\n.b{cursor:not-allowed}\n.c { cursor: url(hand.png) 4 4, auto; }\n',
+    'opengame-expo/src/style.ts': "export const s = { cursor: 'pointer' };\n",
+    'opengame-expo/src/View.tsx': 'export const v = <div style={{ cursor: "grab" }} />;\n',
+    'opengame-expo/docs.md': '`cursor: pointer`\n',
+    'opengame-expo/web/comment.css': '/* cursor: pointer */\n',
+    'opengame-expo/src/comment.ts': "// cursor: 'pointer'\nexport const x = 1;\n",
+    'opengame-expo/src/block.ts': "/* { cursor: 'pointer' } */\nexport const y = 1;\n",
+    'opengame-expo/src/typed.ts': "export const cursor: string = 'x';\n",
+    'opengame-expo/web/bad-value.css': '.a { cursor: banana; }\n',
+    'opengame-expo/web/capital.css': '.a { Cursor: pointer; }\n',
     'opengame-expo/src/quoted.json': '{"cursor": "pointer"}\n',
+    'opengame-expo/notes.txt': 'cursor: pointer\n',
     'opengame-expo/src/not-css.ts': 'export const cursorStyle = 1;\n',
   });
-  assert.deepEqual(brandFiles(root), ['opengame-expo/src/not-css.ts', 'opengame-expo/src/quoted.json']);
+  assert.deepEqual(brandFiles(root), [
+    'opengame-expo/docs.md', 'opengame-expo/notes.txt', 'opengame-expo/src/block.ts', 'opengame-expo/src/comment.ts',
+    'opengame-expo/src/not-css.ts', 'opengame-expo/src/quoted.json', 'opengame-expo/src/typed.ts',
+    'opengame-expo/web/bad-value.css', 'opengame-expo/web/capital.css', 'opengame-expo/web/comment.css',
+  ]);
+});
+
+test('NUL bytes do not hide text: non-binary files with NULs and UTF-16 files are scanned; genuine binaries are skipped', () => {
+  const root = fixture('brands-nul', {});
+  const put = (rel: string, data: Buffer) => {
+    mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    writeFileSync(path.join(root, rel), data);
+  };
+  const utf16be = (text: string) => Buffer.from(text, 'utf16le').swap16();
+  put('opengame-expo/src/nul.ts', Buffer.from('export const a = 1;\0\nexport const b = "ChatGPT";\n', 'latin1'));
+  put('opengame-expo/src/utf16.ts', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('export const b = "ChatGPT";', 'utf16le')]));
+  put('opengame-expo/src/utf16-nobom.txt', Buffer.from('Gmail', 'utf16le'));
+  put('opengame-expo/src/utf16be.txt', Buffer.concat([Buffer.from([0xfe, 0xff]), utf16be('Cursor')]));
+  put('opengame-expo/assets/fake.woff', Buffer.from('\0ChatGPT', 'latin1'));
+  put('opengame-expo/assets/fake.png', Buffer.from('\0\0Claude', 'latin1'));
+  put('opengame-expo/assets/unknown.bin', Buffer.from('\0\0Claude', 'latin1'));
+  put('opengame-expo/assets/real.woff', Buffer.from('wOFF\0ChatGPT', 'latin1'));
+  put('opengame-expo/assets/real.ttf', Buffer.concat([Buffer.from([0, 1, 0, 0, 0]), Buffer.from('Claude')]));
+  put('opengame-expo/assets/real.hbc', Buffer.concat([Buffer.from([0xc6, 0x1f, 0xbc, 0x03, 0xc1, 0x03, 0x19, 0x1f]), Buffer.from('\0Claude')]));
+  put('opengame-expo/assets/real.wasm', Buffer.from('\0asm\0Claude', 'latin1'));
+  assert.deepEqual(brandFiles(root), [
+    'opengame-expo/assets/fake.png', 'opengame-expo/assets/fake.woff', 'opengame-expo/assets/unknown.bin',
+    'opengame-expo/src/nul.ts', 'opengame-expo/src/utf16-nobom.txt', 'opengame-expo/src/utf16.ts', 'opengame-expo/src/utf16be.txt',
+  ]);
+});
+
+test('split, escaped, invisible and lookalike variants of single brands are caught', () => {
+  const variants: Record<string, string> = {
+    'g-space.txt': 'G mail', 'g-dash.txt': 'G-mail', 'cur-space.txt': 'Cur sor', 'cur-dash.txt': 'Cur-sor',
+    'chat-slash.txt': 'Chat/GPT', 'concat.ts': "export const c = 'Cur'.concat('sor');\n",
+    'zero-width.ts': 'Chat\u200BGPT', 'zwj.txt': 'Gm\u200Dail', 'soft-hyphen.txt': 'Cur\u00ADsor', 'bom-inside.txt': 'Cla\uFEFFude',
+    'bidi.txt': 'Gma\u202Eil', 'escape-u.ts': 'export const s = "\\u0043hatGPT";\n', 'escape-brace.ts': 'export const s = "\\u{43}hatGPT";\n',
+    'escape-x.ts': 'export const s = "\\x43hatGPT";\n', 'entity.html': '<p>&#67;hatGPT</p>', 'entity-hex.svg': '<svg><title>&#x43;laude</title></svg>',
+    'cyrillic.txt': '\u0421h\u0430tGPT', 'cyrillic-mail.txt': 'Gm\u0430il', 'greek.txt': '\u0391nthropic',
+    'fullwidth.txt': '\uFF23\uFF48\uFF41\uFF54\uFF27\uFF30\uFF34', 'combining.txt': 'Clau\u0301de',
+  };
+  const root = fixture('brands-split', Object.fromEntries(Object.entries(variants).map(([f, body]) => [`opengame-expo/s/${f}`, body])));
+  assert.deepEqual(brandFiles(root), Object.keys(variants).map(f => `opengame-expo/s/${f}`).sort());
+});
+
+test('ordinary words that contain a brand pass only as exact words from ALLOWED_WORDS', () => {
+  const root = fixture('brands-words', {
+    'opengame-expo/words.md': 'device devices deviceScaleFactor deviation devise devil precursor precursors cursory thunderbolt thunderbolts gleaned gleaning skylark larkspur bolted\n',
+    'opengame-expo/src/mixed.ts': 'const isDevice = true; // precursor\nexport const thunderboltCount = isDevice ? 1 : 0;\n',
+    'opengame-expo/near/devicex.txt': 'devicex\n',
+    'opengame-expo/near/glean.txt': 'We glean data.\n',
+    'opengame-expo/near/bolt.txt': 'Bolt\n',
+    'opengame-expo/near/devi.txt': 'Devi\n',
+    'opengame-expo/near/gleaned-split.txt': 'glea ned\n',
+  });
+  assert.deepEqual(brandFiles(root), ['opengame-expo/near/bolt.txt', 'opengame-expo/near/devi.txt', 'opengame-expo/near/devicex.txt', 'opengame-expo/near/glean.txt', 'opengame-expo/near/gleaned-split.txt']);
+});
+
+test('ALLOWED_WORDS is a reviewed list of lowercase words that each contain a brand but are not one', () => {
+  const brands = BRANDS.map(b => b.toLowerCase().replace(/\s+/g, ''));
+  assert.ok(ALLOWED_WORDS.length > 0);
+  for (const word of ALLOWED_WORDS) {
+    assert.match(word, /^[a-z]+$/, `${word} must be one lowercase word`);
+    assert.ok(brands.some(b => word.includes(b)), `${word} contains no brand, so it is not needed`);
+    assert.ok(!brands.includes(word), `${word} is a brand and cannot be allowed`);
+  }
+  assert.deepEqual([...ALLOWED_WORDS], [...new Set(ALLOWED_WORDS)].sort(), 'sorted and unique');
 });
 
 test('only the generated or installed folders are skipped, and each is git-ignored', () => {
@@ -225,7 +299,7 @@ test('an allowlisted exact file is exempt from the brand rule only; its siblings
 test('the allowlist takes exact files only, each with a reason, and rejects stale entries', () => {
   const root = fixture('brands-allowlist', {
     'docs/opengame-expo/clean.md': 'Nothing to exempt.\n',
-    'opengame-expo/src/copy.ts': "export const a = 'Webflow';\n",
+    'opengame-expo/scripts/copy.ts': "export const a = 'Webflow';\n",
     'opengame-expo/tests/licence-guard.test.ts': 'Gmail\n',
     'opengame-expo/outside.txt': 'Xiaomi\n',
     'other/notes.txt': 'Xiaomi\n',
@@ -235,9 +309,9 @@ test('the allowlist takes exact files only, each with a reason, and rejects stal
     { path: 'docs/opengame-expo/clean.md', reason: 'r' },
     { path: 'docs/opengame-expo/*.md', reason: 'r' },
     { path: 'opengame-expo/tests/licence-guard*.test.ts', reason: 'r' },
-    { path: 'opengame-expo/src', reason: 'r' },
+    { path: 'opengame-expo/scripts', reason: 'r' },
     { path: 'other/notes.txt', reason: 'r' },
-    { path: 'opengame-expo/src/copy.ts', reason: ' ' },
+    { path: 'opengame-expo/scripts/copy.ts', reason: ' ' },
     { path: 'opengame-expo/outside.txt', reason: 'r' },
     { path: 'opengame-expo/outside.txt', reason: 'r' },
   ]), [
@@ -245,10 +319,45 @@ test('the allowlist takes exact files only, each with a reason, and rejects stal
     'docs/opengame-expo/clean.md: contains no brand string; remove the entry',
     'docs/opengame-expo/*.md: must be an exact file path, not a pattern',
     'opengame-expo/tests/licence-guard*.test.ts: must be an exact file path, not a pattern',
-    'opengame-expo/src: must be a file, not a directory',
+    'opengame-expo/scripts: must be a file, not a directory',
     'other/notes.txt: is outside the brand scan roots',
-    'opengame-expo/src/copy.ts: needs a reason',
+    'opengame-expo/scripts/copy.ts: needs a reason',
     'opengame-expo/outside.txt: listed more than once',
+  ]);
+});
+
+// Pinned list: adding, removing or renaming an allowlist entry fails here until this test is reviewed and updated.
+const PINNED_ALLOWLIST = [
+  'docs/correction-ledger.md',
+  'docs/opengame-expo/phase-1-grill.md',
+  'docs/opengame-expo/phase-1-review.md',
+  'docs/opengame-expo/phase-1-spec.md',
+  'opengame-expo/package-lock.json',
+  'opengame-expo/scripts/licence-guard.ts',
+  'opengame-expo/tests/licence-guard.test.ts',
+];
+
+test('the allowlist is the short, fixed, reviewed set pinned in this test', () => {
+  assert.deepEqual(loadBrandAllowlist(appRoot).map(entry => entry.path).sort(), PINNED_ALLOWLIST);
+});
+
+test('app source and proof prose can never be allowlisted', () => {
+  const root = fixture('brands-allowlist-forbidden', {
+    'opengame-expo/src/a.ts': "export const a = 'Gmail';\n",
+    'opengame-expo/App.tsx': "export const a = 'Gmail';\n",
+    'opengame-expo/index.ts': "export const a = 'Gmail';\n",
+    'opengame-expo/proof/m2/README.md': 'Gmail\n',
+  });
+  assert.deepEqual(validateBrandAllowlist(root, [
+    { path: 'opengame-expo/src/a.ts', reason: 'r' },
+    { path: 'opengame-expo/App.tsx', reason: 'r' },
+    { path: 'opengame-expo/index.ts', reason: 'r' },
+    { path: 'opengame-expo/proof/m2/README.md', reason: 'r' },
+  ]), [
+    'opengame-expo/src/a.ts: app source cannot be allowlisted',
+    'opengame-expo/App.tsx: app source cannot be allowlisted',
+    'opengame-expo/index.ts: app source cannot be allowlisted',
+    'opengame-expo/proof/m2/README.md: proof prose cannot be allowlisted',
   ]);
 });
 
