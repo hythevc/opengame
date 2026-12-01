@@ -30,7 +30,7 @@ const BANNED_NAMES: [RegExp, string][] = [
 // Direct dependencies approved for Phase 1 (spec section 6). Anything else needs a spec change first.
 export const ALLOWED_DEPENDENCIES = new Set([
   'expo', 'react', 'react-native', '@shopify/react-native-skia',
-  'typescript', '@types/react', 'jest', 'jest-expo', '@react-native/jest-preset',
+  'typescript', '@types/react', '@types/node', 'jest', 'jest-expo', '@react-native/jest-preset',
   '@testing-library/react-native', 'test-renderer', 'eslint', 'eslint-config-expo', 'jiti',
   'react-dom', 'react-native-web', '@expo/metro-runtime',
 ]);
