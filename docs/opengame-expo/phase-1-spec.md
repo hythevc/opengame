@@ -1,6 +1,6 @@
 # opengame-expo Phase 1 specification
 
-Status: **draft, blocked on owner decisions D1–D4** ([grill log](phase-1-grill.md#decisions-required-from-the-owner)). Date: 2026-12-01. Base: `hythevc/opengame` `main` `f837c192715dc2f4b518ab27211fc8a4efa550c6`. Revised after the [fresh-eyes review](phase-1-review.md).
+Status: **M2 in progress.** Decisions D1–D4 were relayed by the dispatcher on 2026-12-01 ([grill log](phase-1-grill.md#decisions-recorded-dispatcher-relay-2026-12-01)). Date: 2026-12-01. Base: `hythevc/opengame` `main` `f837c192715dc2f4b518ab27211fc8a4efa550c6`. Revised after the [fresh-eyes review](phase-1-review.md).
 
 ## 1. Problem statement
 
@@ -8,7 +8,7 @@ OpenGame templates only run in a browser today. The native port (`opengame-expo`
 
 ## 2. Goals
 
-1. The app boots in Expo Go (SDK 58) on Android, shown by a screenshot that displays the commit SHA.
+1. The app boots, shown by a screenshot that displays the commit SHA. Under D3, M2 uses unit tests plus a verification-only Expo web export; the Expo Go or emulator proof on Android follows D4.
 2. The app lists the licence-cleared templates and opens one into a native Skia player.
 3. Playback is deterministic: frame state is a pure function of the tick, proven by unit tests.
 4. Every in-container check (typecheck, lint, tests, Android bundle, guard) runs on Linux at no cost with one command.
@@ -18,7 +18,7 @@ OpenGame templates only run in a browser today. The native port (`opengame-expo`
 
 | Non-goal | Why |
 |---|---|
-| WebView, `'use dom'` components, or any web export | Barred by the brief. Enforced by R7. |
+| WebView, `'use dom'` components, or shipping a web build | Barred by the brief. Enforced by R7. D3 permits a web export only as a verification harness (R9). |
 | Playing the original HTML/GSAP template | GSAP drives the DOM; native drawing replaces it. |
 | Measured video data (`tracks.json`, `timeline.json`, demos) | Measured from the third-party advertisement (grill G3). |
 | Audio, app icons, custom fonts | No original audio or art exists yet; the Expo template icons are not original art. |
@@ -43,18 +43,19 @@ OpenGame templates only run in a browser today. The native port (`opengame-expo`
 | ID | Requirement | Acceptance criteria (each a named test or command) |
 |---|---|---|
 | R1 | Expo SDK 58, TypeScript strict, TypeScript files only. | `package.json` pins the §6 versions; `tsc --noEmit` exits 0 with `strict: true`; the guard fails on any `.js`, `.jsx`, `.mjs` or `.cjs` file anywhere under `opengame-expo/` outside `node_modules`. Config is written as `app.json` or `.ts`. |
-| R2 | Licence allowlist. | `opengame-expo/licence-allowlist.json` lists the cleared template IDs, each with the owner's decision reference (D1). It starts **empty**. `tests/allowlist.test.ts` fails if a template module is registered without an allowlist entry. |
-| R3 | Timing port from the editable project only. | `src/templates/voice-reveal.ts` defines the frame windows from G5 (30 fps, 11.6 s). `tests/port-fidelity.test.ts` parses the numbers out of `library/templates/catalog/motion-dac924da-…/source/assets/motion.js` and asserts that they equal the port's windows. Copy strings are original and pass the brand denylist. Nothing is read from `tracks.json`, `timeline.json` or `demos/`. |
-| R4 | Fixed-step clock. | `src/sim/clock.ts` imports nothing from React, Skia or Expo. `tests/clock.test.ts` asserts: 60 ticks = 1.000 s; a 0.1 s frame advances 6 ticks; identical inputs give identical tick sequences; at most 5 ticks per frame. |
-| R5 | List screen. | `tests/list.test.tsx` (React Native Testing Library, Skia mocked): allowlisted rows render title and duration; an empty allowlist renders the empty-state text; pressing a row calls `onOpen(id)`. |
-| R6 | Player screen. | `tests/player.test.tsx`: play advances the tick; pause stops it; scrub sets the tick; replay at the end resets to 0; the `BackHandler` callback returns to the list. Drawing is `drawFrame(state)`, a pure function covered by `tests/frame-state.test.ts` at ticks 0, 36, 130, 250, 348 and the end. |
-| R7 | Guard (licence, WebView, web, brands). | `tests/licence-guard.test.ts` fails on: any file whose SHA-256 matches a byte under `catalog/*/source/assets/**`, a `template.json` `entry.files[].sha256`, or the Tidebreaker hashes (grill G20); names `reference-*.webp`, `original-audio.*`, `original-soundtrack.*`, `app-*.png`, `gsap*`; direct dependencies or imports of `react-native-webview`, `react-native-web`, `@expo/dom-webview`, `@expo/webpack-config`, `expo/dom`; a `'use dom'` directive; a `web` key or platform in app config; a web script; brand strings (Claude, Anthropic, Devi, Lark, Granola, Google, Glean, Bolt, Xiaomi, HyperOS, Webflow, Browser Company) in `src/` or `App.tsx`; literal hex colours in `src/` outside the generated tokens file. |
-| R8 | One verification driver. | `npm run verify` runs typecheck, lint, tests, the guard and `expo export --platform android --output-dir dist` with telemetry off, and prints `git rev-parse HEAD` and a pass or fail summary. |
-| R9 | Boot proof with SHA. | `EXPO_PUBLIC_GIT_SHA` is shown in the list screen footer, and `BOOT_OK <sha>` is logged on mount. The proof is a screenshot showing the list and the SHA, from route D3(a) or D3(b). |
+| R2 | Licence allowlist. | `opengame-expo/licence-allowlist.json` lists the cleared template IDs, each with the owner's decision reference (D1). It started empty; D1(A) adds `motion-dac924da-010f-4445-baf3-a39cb033e48f`. `src/__tests__/allowlist.test.ts` fails if a template module is registered without an allowlist entry. |
+| R3 | Timing port from the editable project only. | `src/templates/voice-reveal.ts` defines the frame windows from G5 (30 fps, 11.6 s). `src/__tests__/port-fidelity.test.ts` parses the numbers out of `library/templates/catalog/motion-dac924da-…/source/assets/motion.js` and asserts that they equal the port's windows. Copy strings are original and pass the brand denylist. Nothing is read from `tracks.json`, `timeline.json` or `demos/`. |
+| R4 | Fixed-step clock. | `src/sim/clock.ts` imports nothing from React, Skia or Expo. `src/__tests__/clock.test.ts` asserts: 60 ticks = 1.000 s; a 0.1 s frame advances 6 ticks; identical inputs give identical tick sequences; at most 5 ticks per frame. |
+| R5 | List screen. | `src/__tests__/list.test.tsx` (React Native Testing Library, Skia mocked): allowlisted rows render title and duration; an empty allowlist renders the empty-state text; pressing a row calls `onOpen(id)`. |
+| R6 | Player screen. | `src/__tests__/player.test.tsx`: play advances the tick; pause stops it; scrub sets the tick; replay at the end resets to 0; the `BackHandler` callback returns to the list. Drawing is `drawFrame(state)`, a pure function covered by `src/__tests__/frame-state.test.ts` at ticks 0, 36, 130, 250, 348 and the end. |
+| R7 | Guard (licence, WebView, web, brands). | `tests/licence-guard.test.ts` fails on: any file whose SHA-256 matches a byte under `catalog/*/source/**`, a `template.json` `entry.files[].sha256`, or the Tidebreaker hashes (grill G20); names `reference-*.webp`, `original-audio.*`, `original-soundtrack.*`, `app-*.png`, `gsap*`; direct dependencies or imports of `react-native-webview`, `react-native-web`, `@expo/dom-webview`, `@expo/webpack-config`, `expo/dom`; a `'use dom'` directive; a `web` key or platform in app config; a web script whose name does not start with `verify:web`; web packages (`react-dom`, `react-native-web`, `@expo/metro-runtime`) outside `devDependencies` or imported from app source; brand strings (Claude, Anthropic, Devi, Lark, Granola, Google, Glean, Bolt, Xiaomi, HyperOS, Webflow, Browser Company) in `src/` or `App.tsx`; literal hex colours in `src/` outside the generated tokens file. |
+| R8 | One verification command. | `npm run verify` runs typecheck, lint, Jest, the dependency-free checks (`tests/`), the guard, the licence check and `expo export --platform android --output-dir dist/android`, with telemetry off and `EXPO_OFFLINE=1`, and prints `git rev-parse HEAD`. |
+| R9 | Boot proof with SHA. | `EXPO_PUBLIC_GIT_SHA` is shown in the list screen footer, and `BOOT_OK <sha>` is logged on mount. M2 (D3): `npm run verify:web` exports to `dist/web`, and `scripts/driver.ts` (the single reusable driver) serves it, opens it in headless Chromium, records the `BOOT_OK` console line and saves screenshots of the list and the player at ticks 0, 130, 250 and the end. After D4: the same screenshots from Expo Go or an Android emulator. |
 | R10 | Licensing. | `opengame-expo/LICENSE` is the root Apache-2.0 text. `NOTICE` records the origin chain as relayed (grill A6) and states that catalog references keep their original rights. |
-| R11 | Invalid data handling. | `src/templates/validate.ts` rejects missing or non-monotonic windows. `tests/validate.test.ts` covers this, and the player renders an error state for invalid data (`tests/player.test.tsx`). |
-| R12 | End of playback. | At the final tick the player holds the last frame and shows Replay (`tests/player.test.tsx`). |
-| R13 | Theme from the design system. | `scripts/generate-tokens.ts` (Node built-ins) writes `src/theme/tokens.ts` from `packages/design-system/tokens.json`; re-running it yields byte-identical output (`tests/tokens.test.ts`). |
+| R11 | Invalid data handling. | `src/templates/validate.ts` rejects missing or non-monotonic windows. `src/__tests__/validate.test.ts` covers this, and the player renders an error state for invalid data (`src/__tests__/player.test.tsx`). |
+| R12 | End of playback. | At the final tick the player holds the last frame and shows Replay (`src/__tests__/player.test.tsx`). |
+| R14 | Dependency licences and install scripts (D2). | Every version in `package.json` is exact. `.npmrc` sets `ignore-scripts=true`. `scripts/check-licences.ts` fails if any lockfile package has a licence outside the OSS allowlist, or declares an install script that is not on the vetted list (`tests/check-licences.test.ts`). |
+| R13 | Theme from the design system. | `scripts/generate-tokens.ts` (Node built-ins) writes `src/theme/tokens.ts` from `packages/design-system/tokens.json`; re-running it yields byte-identical output (`src/__tests__/tokens.test.ts`). |
 
 ### P1 (nice to have)
 
@@ -77,27 +78,35 @@ opengame-expo/
   src/screens/            TemplateList.tsx, TemplatePlayer.tsx
   src/render/             drawFrame(state) for Skia
   src/theme/tokens.ts     generated from packages/design-system/tokens.json
-  scripts/                licence-guard.ts, generate-tokens.ts
-  tests/                  see R2–R13
+  scripts/                licence-guard.ts, check-expo-sdk.ts, check-licences.ts, generate-tokens.ts, driver.ts
+  src/__tests__/          Jest tests (R2–R6, R11–R13)
+  tests/                  node:test checks (R7, R14, SDK)
   app.json, tsconfig.json, eslint.config.ts, licence-allowlist.json, LICENSE, NOTICE
 ```
 
-Exact direct dependencies for decision D2 (SDK 58 versions; peers resolved on 2026-12-01):
+Exact direct dependencies (D2). Each was pinned and licence-checked with `npm view <pkg>@<version> license scripts` on 2026-12-01; none declares an install script.
 
-| Package | Version | Why |
-|---|---|---|
-| `expo` | `~58.1.0` | SDK |
-| `react` | `19.3.0` | SDK pin |
-| `react-native` | `0.88.1` | SDK pin |
-| `@shopify/react-native-skia` | `2.14.0` | drawing (bundled in Expo Go) |
-| `typescript` (dev) | `~6.0.3` | SDK template pin |
-| `@types/react` (dev) | `~19.3.0` | SDK template pin |
-| `jest` (dev) | `^30` | peer of `jest-expo` |
-| `jest-expo` (dev) | `~58.0.16` | test preset |
-| `@react-native/jest-preset` (dev) | `^0.88.1` | peer of `jest-expo` |
-| `@testing-library/react-native` (dev) | `14.1.0` | component tests |
-| `test-renderer` (dev) | `^1.0.0` | peer of `@testing-library/react-native` |
-| `eslint` (dev), `eslint-config-expo` (dev), `jiti` (dev) | latest compatible at install | lint with a `.ts` config |
+| Package | Version | Licence | Why |
+|---|---|---|---|
+| `expo` | `58.1.0` | MIT | SDK |
+| `react` | `19.3.0` | MIT | SDK pin |
+| `react-native` | `0.88.1` | MIT | SDK pin |
+| `@shopify/react-native-skia` | `2.14.0` | MIT | drawing (bundled in Expo Go) |
+| `typescript` (dev) | `6.0.3` | Apache-2.0 | SDK template pin |
+| `@types/react` (dev) | `19.3.3` | MIT | SDK template pin |
+| `jest` (dev) | `30.5.2` | MIT | peer of `jest-expo` |
+| `jest-expo` (dev) | `58.0.16` | MIT | test preset |
+| `@react-native/jest-preset` (dev) | `0.88.1` | MIT | peer of `jest-expo` |
+| `@testing-library/react-native` (dev) | `14.1.0` | MIT | component tests |
+| `test-renderer` (dev) | `1.3.1` | MIT | peer of `@testing-library/react-native` |
+| `eslint` (dev) | `9.39.5` | MIT | lint (`eslint-config-expo` needs `>=8.10`) |
+| `eslint-config-expo` (dev) | `58.0.4` | MIT | lint rules |
+| `jiti` (dev) | `2.7.0` | MIT | loads `eslint.config.ts` |
+| `react-dom` (dev) | `19.3.0` | MIT | verification-only web export (D3) |
+| `react-native-web` (dev) | `0.21.4` | MIT | verification-only web export (D3) |
+| `@expo/metro-runtime` (dev) | `58.0.17` | MIT | verification-only web export (D3) |
+
+App tests (Jest) live in `src/__tests__/`. Dependency-free checks (`node:test`) live in `tests/`.
 
 There is no router, no state library and no WebView.
 
@@ -119,10 +128,10 @@ Feel and layout choices (rows versus cards, control placement) are settled by pr
 |---|---|---|
 | M1 | This spec, the grill log and the review findings are in a draft PR. | PR link and head SHA. |
 | Ledger PR | Required by the brief ("correction-to-check ledger") after the M1 head is pushed: `docs/correction-ledger.md` plus the R7 guard and its self-tests, as a separate PR. Check code only; no app code, so it does not continue past the licence stop. | `node --experimental-strip-types --test` output with SHA. |
-| M2 | Boot, and `npm run verify` passes. | `npm run verify` output with SHA; boot screenshot showing the SHA (R9). Needs D2, D3, and the SDK re-check (grill G8). |
+| M2 | Boot, and `npm run verify` passes. | `npm run verify` and `npm run verify:web` output with SHA; driver screenshots showing the SHA and the `BOOT_OK` console line (R9). The SDK re-check (grill G8) runs first. |
 | M3 | One cleared template renders. | Device or emulator screenshots of the player at ticks 0, 130, 250 and the end, plus `frame-state` tests with SHA. Needs D1. |
 
-Stop and report immediately on: an EAS Free limit, an Expo SDK mismatch, or a template licence problem. **The template licence problem is active (grill G2, G3): work stops after M1 and the ledger PR until D1–D4 are answered.**
+Stop and report immediately on: an EAS Free limit, an Expo SDK mismatch, or a template licence problem. The template licence problem (grill G2, G3) is resolved for Phase 1 by D1(A): only the repository's own timing is reused.
 
 ## 9. Documentation impact
 

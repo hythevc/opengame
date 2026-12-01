@@ -45,7 +45,16 @@ The requested `grilling` skill is not available in this environment ("not loaded
 | A5 | React Native Skia 2.14.0 is available inside Expo Go SDK 58. | Inferred from `bundledNativeModules.json`. Confirmed only by a device run. |
 | A6 | The origin commit `nexu-io/openmotion@1c9ecaae`. | As relayed in the brief. Not verifiable here: the clone is shallow, and `git cat-file -t 1c9ecaae` fails. |
 
-## Decisions required from the owner
+## Decisions recorded (dispatcher relay, 2026-12-01)
+
+| # | Decision | Applied as |
+|---|---|---|
+| D1 | **A.** Reuse nothing with third-party rights: no reference screenshots, original audio, icons or on-screen wording. Use only the repository's own timing script, with original words and original art. Keep the licence guard. No upstream contact. | Spec R3: the port takes only `motion.js` frame windows and the `index.html` canvas (1280×720, 30 fps, 11.6 s). Copy and art are original. |
+| D2 | **Yes.** Install app dependencies in the app folder: free OSS only, each licence checked and pinned, and no postinstall scripts from unvetted packages. | Spec R14: exact pins, `ignore-scripts=true`, and a licence and install-script check over the lockfile. |
+| D3 | **Not now.** Prove M2 with unit tests plus an Expo web export. The Android emulator proof waits for D4. | **Conflicts with the brief's "No web export or WebView"; flagged in the M2 report.** Applied narrowly: the web export is a verification harness only. Its packages are dev-only, it is not in the app's platforms, its output is git-ignored, and app code may not import web packages. WebView and `'use dom'` stay banned (spec R7, R9). |
+| D4 | Keep working on the `hythevc/opengame` branch; the dispatcher will arrange `hythevc/opengame-expo`. | No change to the route. |
+
+## Decisions that were required from the owner (answered above)
 
 | # | Decision | Why it blocks |
 |---|---|---|
