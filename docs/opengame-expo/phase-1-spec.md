@@ -59,7 +59,7 @@ OpenGame templates only run in a browser today. The native port (`opengame-expo`
 
 ### P1 (nice to have)
 
-- Stored reference frames (PNG) from headless Skia in Node. Whether this works with Skia 2.14.0 must be verified before it is relied on.
+- Stored reference frames (PNG) from headless Skia in Node: verified with Skia 2.14.0 and promoted to the M3 proof.
 - A Linux GitHub Actions workflow running `npm run verify` and an Android emulator boot screenshot, once the app lives in its own repository (D4).
 
 ### P2 (future, design for it)
@@ -130,7 +130,7 @@ Feel and layout choices (rows versus cards, control placement) are settled by pr
 | M1 | This spec, the grill log and the review findings are in a draft PR. | PR link and head SHA. |
 | Ledger PR | Required by the brief ("correction-to-check ledger") after the M1 head is pushed: `docs/correction-ledger.md` plus the R7 guard and its self-tests, as a separate PR. Check code only; no app code, so it does not continue past the licence stop. | `node --experimental-strip-types --test` output with SHA. |
 | M2 | Boot, and `npm run verify` passes. | `npm run verify` and `npm run verify:web` output with SHA; driver screenshots showing the SHA and the `BOOT_OK` console line (R9). The SDK re-check (grill G8) runs first. |
-| M3 | One cleared template renders. | Device or emulator screenshots of the player at ticks 0, 130, 250 and the end, plus `frame-state` tests with SHA. Needs D1. |
+| M3 | One cleared template renders. | (1) Headless Skia golden frames: `src/__render__/golden.test.tsx` draws the app's own `RevealScene` element tree with Skia (CanvasKit in Node, no browser) at ticks 0, 36, 150, 300, 440 and 696 (light) and 440 (dark). It checks pixels against values derived from `frameState` and the tokens, and compares with the goldens in `proof/m3/`. (2) Full-app screenshots from the verification harness (R9). (3) Device or emulator screenshots stay unverified until a free route exists (no KVM here; fork Actions never ran; cloud simulators are paid). Dispatcher relay 2026-12-01: proceed on the fork branch. |
 
 Stop and report immediately on: an EAS Free limit, an Expo SDK mismatch, or a template licence problem. The template licence problem (grill G2, G3) is resolved for Phase 1 by D1(A): only the repository's own timing is reused.
 

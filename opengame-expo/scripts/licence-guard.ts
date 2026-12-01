@@ -45,7 +45,8 @@ const GENERATED_TOKENS = path.join('src', 'theme', 'tokens.ts');
 const SKIP_DIRS = new Set(['node_modules', '.git', '.expo', 'dist']);
 const CODE_EXT = /\.(tsx?|jsx?|mjs|cjs)$/;
 const JS_EXT = /\.(jsx?|mjs|cjs)$/;
-const COLOUR_LITERAL = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(/i;
+// Hex colours and CSS colour functions with numeric arguments; a helper named rgb(value) is not a literal.
+const COLOUR_LITERAL = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/i;
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

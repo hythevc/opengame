@@ -1,7 +1,7 @@
 // The single reusable verification driver for opengame-expo (decision D3: web export as a
 // verification harness only; the Android emulator route follows decision D4).
 //   node --experimental-strip-types scripts/driver.ts prepare   # copy CanvasKit into public/
-//   node --experimental-strip-types scripts/driver.ts shoot     # serve dist/web, record proof
+//   node --experimental-strip-types scripts/driver.ts shoot [dir]  # serve dist/web, record proof in dir
 // Uses the Playwright and Chromium already installed in the environment; nothing is installed.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const webRoot = path.join(appRoot, 'dist/web');
-const proofDir = path.join(appRoot, 'proof/m2');
+// Output folder: optional third argument, relative to the app (default proof/m2).
+const proofDir = path.join(appRoot, process.argv[3] ?? 'proof/m2');
 const TEMPLATE_ROW = 'template-row-voice-reveal';
 const LAST_TICK = 696;
 // Mid-stage ticks: start, second line, third line, cross-fade. Pointer scrubbing resolves about
@@ -112,7 +113,7 @@ async function shoot() {
   if (failures.length) {
     for (const f of failures) console.error(`driver: FAIL ${f}`);
     process.exitCode = 1;
-  } else console.log(`driver: OK (${log.shots.length} screenshots in proof/m2)`);
+  } else console.log(`driver: OK (${log.shots.length} screenshots in ${path.relative(appRoot, proofDir)})`);
 }
 
 const mode = process.argv[2];

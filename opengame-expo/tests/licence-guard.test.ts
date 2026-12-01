@@ -119,6 +119,7 @@ test('literal colours fail in app source but not in the generated tokens file', 
     'src/screens/List.tsx': "export const style = { color: '#ff476c' };\n",
     'src/render/frame.ts': 'export const fill = `rgba(0, 0, 0, 0.5)`;\n',
     'src/theme/tokens.ts': "export const tokens = { accent: '#ff476c' };\n",
+    'src/__render__/pixels.test.tsx': "const rgb = (hex: string) => [hex];\nexport const ground = rgb(theme.border);\n",
   });
   assert.deepEqual(rules(dir), ['colour-literal', 'colour-literal']);
 });

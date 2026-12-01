@@ -1,0 +1,7 @@
+{
+  "rootDir": ".",
+  "testEnvironment": "node",
+  "testMatch": ["<rootDir>/src/__render__/**/*.test.tsx"],
+  "transform": { "\\.[jt]sx?$": ["babel-jest", { "presets": ["babel-preset-expo"] }] },
+  "moduleNameMapper": { "^@shopify/react-native-skia$": "<rootDir>/node_modules/@shopify/react-native-skia/lib/commonjs/headless" }
+}
