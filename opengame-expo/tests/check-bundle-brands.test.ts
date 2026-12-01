@@ -53,3 +53,12 @@ test('an allowlisted bundle string passes only when the source map shows it come
   assert.deepEqual(applyBundleAllowlist(hits, fromApp, allow).map(h => h.text), ['createCursor', 'useCursor']);
   assert.deepEqual(applyBundleAllowlist(hits, null, allow).map(h => h.text), ['createCursor', 'useCursor'], 'no source map fails closed');
 });
+
+test('separated brand forms touching a letter or digit are caught in bundle strings too; ordinary word pairs pass', () => {
+  const caught = ['Chat GPTs', 'Chat GPT4', 'G mails', 'Cur-sors', 'xChat GPT', 'aG mail'];
+  const innocent = ['side view', 'code view', 'sending mail', 'keeping lean', 'cursorPosition', 'move the cursor', 'device', 'precursor', 'thunderbolt', 'gleaned'];
+  const strings = [...caught, ...innocent].map((text, i) => ({ id: `s${i}`, text }));
+  assert.deepEqual(scanStrings('app.hbc', strings).map(hit => hit.text), caught);
+  for (const text of caught) assert.equal(scanJs('a.js', Buffer.from(`const t=${JSON.stringify(text)};`, 'latin1')).length, 1, text);
+  for (const text of innocent) assert.deepEqual(scanJs('a.js', Buffer.from(`const t=${JSON.stringify(text)};`, 'latin1')), [], text);
+});

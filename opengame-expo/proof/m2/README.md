@@ -9,11 +9,11 @@ npm run verify
 ```
 
 ```bash
-npm run verify:web
+npm run proof:m2
 ```
 
 - `npm run verify` runs, in order: `tsc --noEmit`, ESLint, Jest (41 tests), the `node:test` checks (29), the licence guard, the dependency licence check, the Android export and the native-bundle check.
-- `npm run verify:web` produces the verification-only web export (decision D3), then runs `scripts/driver.ts`, which uses headless Chromium with Pixel 7 emulation.
+- `npm run proof:m2` runs `npm run verify:web` with `proof/m2` as the output folder. It makes the verification-only web export (decision D3), then runs `scripts/driver.ts` in headless Chromium. Plain `npm run verify:web` writes to the git-ignored `proof/tmp/verify-web` instead.
 
 | File | Shows |
 |---|---|

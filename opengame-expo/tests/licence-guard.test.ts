@@ -205,7 +205,7 @@ test('lowercase "cursor" is a generic word; capitalised, upper-case and split fo
   ]);
 });
 
-test('a separated match must start and end on word boundaries, so two ordinary words never form a brand', () => {
+test('a separated match is the brand when it starts a word or camelCase part; ordinary word pairs pass', () => {
   const root = fixture('brands-word-boundary', {
     'opengame-expo/ok/side-view.md': 'Open the side view.\n',
     'opengame-expo/ok/code-view.ts': '// code view\nexport const v = 1;\n',
@@ -218,10 +218,20 @@ test('a separated match must start and end on word boundaries, so two ordinary w
     'opengame-expo/bad/snake.ts': 'export const my_chat_gpt_key = 1;\n',
     'opengame-expo/bad/company.md': 'Browser Company\n',
     'opengame-expo/bad/de-vi.txt': 'De vi\n',
+    'opengame-expo/bad/gpts.txt': 'Chat GPTs\n',
+    'opengame-expo/bad/gpt4.txt': 'Chat GPT4\n',
+    'opengame-expo/bad/mails.txt': 'G mails\n',
+    'opengame-expo/bad/sors.txt': 'Cur-sors\n',
+    'opengame-expo/bad/x-chat.txt': 'xChat GPT\n',
+    'opengame-expo/bad/a-g.txt': 'aG mail\n',
+    'opengame-expo/bad/digit-chat.txt': '4Chat GPT\n',
+    'opengame-expo/bad/caps-chat.txt': 'MYChat GPT\n',
   });
   assert.deepEqual(brandFiles(root), [
-    'opengame-expo/bad/chat-slash.txt', 'opengame-expo/bad/company.md', 'opengame-expo/bad/de-vi.txt',
-    'opengame-expo/bad/g-dash.txt', 'opengame-expo/bad/g-space.txt', 'opengame-expo/bad/snake.ts',
+    'opengame-expo/bad/a-g.txt', 'opengame-expo/bad/caps-chat.txt', 'opengame-expo/bad/chat-slash.txt', 'opengame-expo/bad/company.md',
+    'opengame-expo/bad/de-vi.txt', 'opengame-expo/bad/digit-chat.txt', 'opengame-expo/bad/g-dash.txt', 'opengame-expo/bad/g-space.txt',
+    'opengame-expo/bad/gpt4.txt', 'opengame-expo/bad/gpts.txt', 'opengame-expo/bad/mails.txt', 'opengame-expo/bad/snake.ts',
+    'opengame-expo/bad/sors.txt', 'opengame-expo/bad/x-chat.txt',
   ]);
 });
 

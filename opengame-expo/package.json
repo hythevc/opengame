@@ -20,6 +20,7 @@
     "export:android": "EXPO_NO_TELEMETRY=1 EXPO_OFFLINE=1 EXPO_PUBLIC_GIT_SHA=$(git rev-parse HEAD) expo export --platform android --output-dir dist/android --dump-sourcemap && node --experimental-strip-types scripts/check-android-bundle.ts && node --experimental-strip-types scripts/check-bundle-brands.ts android",
     "verify": "npm run engine && npm run typecheck && npm run lint && npm run test && npm run test:render && npm run checks && npm run guard && npm run licences && npm run export:android && npm run test:bundle-plant && git rev-parse HEAD",
     "verify:web": "node --experimental-strip-types scripts/driver.ts prepare && EXPO_NO_TELEMETRY=1 EXPO_OFFLINE=1 EXPO_PUBLIC_GIT_SHA=$(git rev-parse HEAD) expo export --platform web --output-dir dist/web && node --experimental-strip-types scripts/check-bundle-brands.ts web && node --experimental-strip-types scripts/driver.ts shoot",
+    "proof:m2": "npm run verify:web -- proof/m2",
     "test:render": "EXPO_NO_TELEMETRY=1 jest --ci --config jest.render.config.json",
     "goldens": "UPDATE_GOLDENS=1 EXPO_NO_TELEMETRY=1 jest --ci --config jest.render.config.json",
     "engine": "node --experimental-strip-types scripts/check-node-engine.ts",

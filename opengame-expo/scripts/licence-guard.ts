@@ -194,17 +194,32 @@ export function normaliseForBrands(text: string): string {
 const WORD = /[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+/g;
 
 const isWordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+const isUpper = (c: string | undefined) => c !== undefined && /\p{Lu}/u.test(c);
+const isLower = (c: string | undefined) => c !== undefined && /\p{Ll}/u.test(c);
+const isDigit = (c: string | undefined) => c !== undefined && /\p{N}/u.test(c);
+
+// True when text[i] begins a word or a camelCase part: after a non-word character, at a lower-to-upper or
+// letter/digit change ("xChat", "aG", "4Chat"), or where an upper-case run hands over to a capitalised word ("MYChat").
+function startsPart(text: string, i: number): boolean {
+  const prev = text[i - 1];
+  const cur = text[i];
+  if (!isWordChar(prev)) return true;
+  if (isDigit(prev) !== isDigit(cur)) return true;
+  if (isLower(prev) && isUpper(cur)) return true;
+  return isUpper(prev) && isUpper(cur) && isLower(text[i + 1]);
+}
 
 // A match is innocent when:
-//  - it contains separators but does not start and end on word boundaries ("side view", "sending mail"):
-//    split brands are whole tokens ("Cur sor", "G mail", "Chat/GPT", my_chat_gpt_key);
+//  - it contains separators and starts in the middle of a word ("side view", "code view", "sending mail",
+//    "keeping lean"); a split brand starts a word or camelCase part, whatever follows it
+//    ("Cur sor", "G mail", "Chat GPTs", "G mails", "xChat GPT", "aG mail", my_chat_gpt_key);
 //  - it is the lowercase generic word "cursor" (cursorPosition, "move the cursor"); "Cursor", "CURSOR" and
 //    split forms stay caught;
 //  - it lies wholly inside an exact word from ALLOWED_WORDS (device, precursor, thunderbolt, gleaned, ...).
 function innocent(normalised: string, hit: RegExpExecArray, brand: string, words: (readonly [number, number])[]): boolean {
   const start = hit.index;
   const end = start + hit[0].length;
-  if (hit[0].length !== brand.replace(/\s+/g, '').length) return isWordChar(normalised[start - 1]) || isWordChar(normalised[end]);
+  if (hit[0].length !== brand.replace(/\s+/g, '').length) return !startsPart(normalised, start);
   if (brand === 'Cursor' && hit[0] === 'cursor') return true;
   const word = words.find(([s, e]) => s <= start && end <= e);
   return word !== undefined && ALLOWED.has(normalised.slice(word[0], word[1]).toLowerCase());

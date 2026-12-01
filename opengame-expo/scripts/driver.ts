@@ -2,6 +2,8 @@
 // verification harness only; the Android emulator route follows decision D4).
 //   node --experimental-strip-types scripts/driver.ts prepare   # copy CanvasKit into public/
 //   node --experimental-strip-types scripts/driver.ts shoot [dir]  # serve dist/web, record proof in dir
+// The default dir is git-ignored, so `npm run verify:web` never rewrites committed proof; the committed
+// proof/m2 screenshots are written only by `npm run proof:m2`.
 // Uses the Playwright and Chromium already installed in the environment; nothing is installed.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -12,8 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const webRoot = path.join(appRoot, 'dist/web');
-// Output folder: optional third argument, relative to the app (default proof/m2).
-const proofDir = path.join(appRoot, process.argv[3] ?? 'proof/m2');
+export const DEFAULT_PROOF_DIR = 'proof/tmp/verify-web';
 const TEMPLATE_ROW = 'template-row-voice-reveal';
 const LAST_TICK = 696;
 // Mid-stage ticks: start, second line, third line, cross-fade. Pointer scrubbing resolves about
@@ -57,7 +58,7 @@ function serve(): Promise<Server> {
 
 const nextFrames = (page: Page) => page.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 
-async function shoot() {
+async function shoot(proofDir: string) {
   if (!existsSync(path.join(webRoot, 'index.html'))) throw new Error('dist/web is missing; run the web export first');
   const { chromium } = createRequire(import.meta.url)('playwright') as Playwright;
   const server = await serve();
@@ -125,10 +126,12 @@ async function shoot() {
   } else console.log(`driver: OK (${log.shots.length} screenshots in ${path.relative(appRoot, proofDir)})`);
 }
 
-const mode = process.argv[2];
-if (mode === 'prepare') prepare();
-else if (mode === 'shoot') await shoot();
-else {
-  console.error('usage: driver.ts prepare|shoot');
-  process.exitCode = 2;
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const mode = process.argv[2];
+  if (mode === 'prepare') prepare();
+  else if (mode === 'shoot') await shoot(path.join(appRoot, process.argv[3] ?? DEFAULT_PROOF_DIR));
+  else {
+    console.error('usage: driver.ts prepare|shoot [dir]');
+    process.exitCode = 2;
+  }
 }
