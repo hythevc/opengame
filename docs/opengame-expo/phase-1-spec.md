@@ -117,18 +117,18 @@ There is no router, no state library and no WebView.
 |---|---|---|
 | List | [Apple Games library list (Refero)](https://refero.design/screens/fd42b5e4-0638-4ff6-ad8c-4b41c75be21e) | Single-column rows: icon, title, one-line description, trailing action. |
 | List | [ElevenReader library (Refero)](https://refero.design/screens/f0d98440-46f9-4af6-9be9-a4858bb010c1) | Thumbnail left, text stack right, status indicator per row. |
-| List | [CapCut templates (Mobbin)](https://mobbin.com/screens/371fc1e9-65c0-4eb5-b6f0-7139edeca63e) | Poster-first template cards with duration overlay. |
-| List | [Facebook drafts (Mobbin)](https://mobbin.com/screens/c1a26780-ff96-4132-a010-b034539c4a1e) | Duration badge on the poster; explanatory header line (used for the empty state). |
-| Card | [Condition Grid (21st.dev)](https://21st.dev/@uilayout.contact/components/conditiongrid) | Overlaid title badge on a poster (visual reference only; web component, not used as code). |
+| List | [CapCut templates (Mobbin)](https://mobbin.com/screens/371fc1e9-65c0-4eb5-b6f0-7139edeca63e) | Poster-first template cards only. Their overlays are use counts (161.7K, 3.4K), not durations, so the duration badge is not taken from here. |
+| List | [Facebook drafts (Mobbin)](https://mobbin.com/screens/c1a26780-ff96-4132-a010-b034539c4a1e) | Duration badge on the poster (0:16); explanatory header line (used for the empty state). |
+| List | [Condition Grid (21st.dev)](https://21st.dev/@uilayout.contact/components/conditiongrid) | Overlaid title badge on a card image (visual reference only; web component, not used as code). |
 | List | [CapCut template gallery (Mobbin)](https://mobbin.com/screens/3669fa85-0eae-4448-a202-7b05ca8fe21a) | Poster: each template card shows a real frame of the template itself, not a placeholder icon. |
 | List | [Canva mobile video templates (Mobbin)](https://mobbin.com/screens/9afb9028-c6a3-437c-b3f4-8e448c0770d3) | Poster: the frame shown is the template's own title design. |
 | List | [Unfold templates for reels (Mobbin)](https://mobbin.com/screens/6b2aac24-200d-4dff-8c3d-d48774be3c07) | Poster: the template's designed title frame fills the card. |
 | List | [Instagram edit cover (Mobbin)](https://mobbin.com/screens/73bf71bf-879f-4f8a-adf5-9b83c73cd583) | Poster frame: the cover is one frame chosen from the video, so it is template data (`posterFrame`), not a fixed rule. |
 | List | [X thumbnail, select frame (Mobbin)](https://mobbin.com/screens/69a3d744-2dfa-4d61-9a43-4b6939ab3730) | Poster frame: the thumbnail is a selected frame of the video. |
 | List | [CapCut edit cover (Mobbin)](https://mobbin.com/screens/a2c4a2cb-342b-4bd1-9ff7-b0357bc1647f) | Poster frame: the cover is selected from the video. |
-| List | [YouTube movies list (Refero)](https://refero.design/screens/c9451d7c-9429-451b-bf4d-7d5d6ad50d9e) | Poster: a real poster image as the leading thumbnail of each single-column row. |
+| List | [YouTube movies list (Refero)](https://refero.design/screens/c9451d7c-9429-451b-bf4d-7d5d6ad50d9e) | Poster: a real poster image as the leading thumbnail of each single-column row, with a duration overlay in its bottom-right corner. |
 | List | [Video Thumbnail Aspect Ratio (21st.dev)](https://21st.dev/@shadcnspace/components/aspect-ratio-04) | Poster: a 16:9 frame with the duration badge in the corner (idea only; web component, not used as code). |
-| Player | [MasterClass trailer player (Refero)](https://refero.design/screens/a81a8f59-335f-4a38-af1f-06877c24c62c) | Primary reference. Video first; a full-width progress bar with a handle; elapsed time at the left end and total at the right; one centred play control; a small uppercase label, bold title and muted subtitle under the video. |
+| Player | [MasterClass trailer player (Refero)](https://refero.design/screens/a81a8f59-335f-4a38-af1f-06877c24c62c) | Primary reference. Video first; a full-width progress bar with a handle; elapsed time at the left end and total at the right; a centred control group of rewind 10 s, play and forward 10 s, of which only play is kept; a small uppercase label, bold title and muted subtitle under the video. |
 | Player | [Headspace workout player (Refero)](https://refero.design/screens/9bc8f54b-57b9-4328-9bce-7ec5e402bbe8) | Thin slider with a round thumb, elapsed time left and total right beneath it; a large circular pause/play button. |
 | Player | [X video player (Refero)](https://refero.design/screens/c2879dc6-2133-4d25-a0db-e7e347841165) | Icon-only pause/play button beside a slider with a round thumb; no text label on the control. |
 | Player | [YouTube editor preview (Mobbin)](https://mobbin.com/screens/3564cf4b-0f56-43ed-8269-fa743ba76896) | Circular icon play button directly under the preview. |
@@ -139,7 +139,30 @@ Feel and layout choices (rows versus cards, control placement) are settled by pr
 
 List poster: for Orb Reveal the chosen cover is frame 348, the settled title card the template ends on, matching the title-frame posters above. The poster draws the same Skia subtree as the player (`src/render/ScaledScene.tsx`) plus its text overlays, at poster scale.
 
-Player deviation from the primary reference: the play control sits under the seek bar instead of over the video, because the canvas centres the template's own orb and title card, which the owner is judging. The muted `tick N` readout between the times has no reference; it stays because R6 and R9 proofs record the tick. Every screen file must have a row here, and every row must link `refero.design`, `mobbin.com` or `21st.dev` (`opengame-expo/tests/ui-references.test.ts`). Appllama, also allowed by the owner, was not reachable from this environment, so no Appllama reference is used.
+Player deviations from the primary reference: the play control sits under the seek bar instead of over the video, because the canvas centres the template's own orb and title card, which the owner is judging; and the rewind 10 s and forward 10 s buttons are left out, because an 11.6 s template is scrubbed directly. The muted `tick N` readout between the times has no reference; it stays because R6 and R9 proofs record the tick. `opengame-expo/tests/ui-references.test.ts` pins both tables in this section: every row (screen, source, screen name, URL) must match its pinned list exactly, so removing, changing or adding a row fails until the pinned list is edited. Every screen file needs at least one row, every row's screen must be a screen file, and every link to `refero.design`, `mobbin.com` or `21st.dev` in this section must carry a full ID: an RFC 9562 UUID for Refero and Mobbin screens (the nil, max, single-digit and well-known example UUIDs fail), and `@user/components/slug` with an optional demo segment for 21st.dev.
+
+Appllama, also allowed by the owner: the independent verifier found that appllama.com answers 200 with a placeholder page and no screen library, so nothing is taken from it. From this environment on 2026-12-01 the proxy reset the connection and then the site answered 429 Too Many Requests.
+
+### Reviewed, not used
+
+| Screen | Reference | Why not used |
+|---|---|---|
+| Player | [YouTube landscape player with thumbnail strip (Refero)](https://refero.design/screens/a6302a8a-b2f3-4d60-b86c-3ddf27650419) | Landscape split layout with a vertical timeline; the player is a portrait preview. |
+| Player | [Headspace buffering player (Refero)](https://refero.design/screens/d520dcbb-e7e1-46bd-a2cb-64f1f30af10d) | Buffering state of the player family already used; adds nothing. |
+| Player | [CapCut editor (Mobbin)](https://mobbin.com/screens/fca5fb3a-de39-4214-b988-4c5698e7c248) | Multi-track editing timeline; out of scope for a preview player. |
+| Player | [Edits editor (Mobbin)](https://mobbin.com/screens/dc53df70-b316-4d3c-9553-5bdc7dd24ddb) | Multi-track editing timeline; out of scope for a preview player. |
+| Player | [TikTok editor (Mobbin)](https://mobbin.com/screens/1ecb014f-e6e9-49bf-a562-57edc5c3074c) | Multi-track editing timeline; out of scope for a preview player. |
+| Player | [Instagram editor (Mobbin)](https://mobbin.com/screens/6ce460c6-5aa8-4009-8f77-f968f4350732) | Multi-track editing timeline; out of scope for a preview player. |
+| Player | [Playback Scrubber (21st.dev)](https://21st.dev/@sltowl/components/matte-scrub-slider) | Scrubber over an audio waveform; the template has no waveform. |
+| Player | [Video Player (21st.dev)](https://21st.dev/@mohammadshehadeh/components/video-player) | Web player with fading controls; the Refero screens already cover these controls. |
+| List | [Instagram all posts grid (Refero)](https://refero.design/screens/264ab3eb-540c-45fd-909f-b3d074736d3d) | Thumbnail grid; the list keeps single-column rows. |
+| List | [Pinterest visual search (Refero)](https://refero.design/screens/34271d02-4ea2-4241-93f4-9798350d9b79) | Search preview with a bottom sheet of results, not a library list. |
+| List | [Showcase watched grid (Refero)](https://refero.design/screens/be1e31b5-34cb-4246-90e5-ff4fb94e060a) | Three-column poster grid; the list keeps single-column rows. |
+| List | [TikTok template picker (Mobbin)](https://mobbin.com/screens/f2f5a7a3-92d2-4d3d-a863-e2bfbf8e2d2b) | Template strip over the user's photo, not a library list. |
+| List | [Weverse template picker (Mobbin)](https://mobbin.com/screens/2dabe94b-9840-46f4-a8a6-f9c15bdfe133) | Background swatches, not frames of templates. |
+| List | [Vocabulary theme picker (Mobbin)](https://mobbin.com/screens/32254072-fb32-4389-b777-b1b95e4d6954) | Theme swatches, not frames of templates. |
+| List | [Timestamp (21st.dev)](https://21st.dev/@oldkong88/components/timestamp/duration-badge) | Duration badge; the existing badge already covers it. |
+| List | [Video Thumbnail Player (21st.dev)](https://21st.dev/@ravikatiyar162/components/video-thumbnail-player) | Full-width hero thumbnail with a play button, not a list row. |
 
 ## 8. Milestones and proof
 
