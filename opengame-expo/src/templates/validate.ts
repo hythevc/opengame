@@ -18,6 +18,7 @@ export function validateTemplate(template: RevealTemplate): Validation {
     if (!(start >= 0 && start < end && end <= lastFrame)) errors.push(`windows.${name} must satisfy 0 <= start < end <= ${lastFrame}`);
   };
   for (const name of ['orbIntro', 'sceneFade', 'orbFade', 'cardIn', 'cardTitle'] as const) checkWindow(template.windows[name], name);
+  if (!(template.posterFrame >= 0 && template.posterFrame <= lastFrame)) errors.push(`posterFrame must satisfy 0 <= posterFrame <= ${lastFrame}`);
   const steps = template.subtitleSteps;
   if (steps.some((step, i) => !(step > (steps[i - 1] ?? 0) && step < lastFrame))) errors.push('subtitleSteps must increase strictly within the duration');
   if (template.copy.subtitle.length !== steps.length + 1) errors.push('copy.subtitle needs one line per subtitle step plus one');

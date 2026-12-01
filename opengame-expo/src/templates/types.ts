@@ -19,4 +19,6 @@ export type RevealTemplate = {
   readonly orbScale: { readonly from: number; readonly by: number };
   readonly cardRisePx: number;
   readonly copy: { readonly subtitle: readonly string[]; readonly cardTitle: string };
+  // The cover frame shown as the list poster, in template frames (0 to fps * durationSeconds).
+  readonly posterFrame: number;
 };

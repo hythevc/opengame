@@ -1,21 +1,19 @@
-import { Canvas, Group } from '@shopify/react-native-skia';
+import { Canvas } from '@shopify/react-native-skia';
 import { StyleSheet, Text, View } from 'react-native';
 import type { RevealTemplate } from '../templates/types';
 import type { Theme } from '../theme/tokens';
 import type { FrameState } from './frameState';
-import { RevealScene } from './RevealScene';
+import { ScaledScene } from './ScaledScene';
 
-type Props = { template: RevealTemplate; state: FrameState; theme: Theme; width: number };
+type Props = { template: RevealTemplate; state: FrameState; theme: Theme; width: number; testID?: string };
 
-export function RevealCanvas({ template, state, theme, width }: Props) {
+export function RevealCanvas({ template, state, theme, width, testID = 'reveal-canvas' }: Props) {
   const { width: w, height: h } = template.canvas;
   const s = width / w;
   return (
-    <View testID="reveal-canvas" style={{ width, height: h * s }}>
+    <View testID={testID} style={{ width, height: h * s }}>
       <Canvas style={StyleSheet.absoluteFill}>
-        <Group transform={[{ scale: s }]}>
-          <RevealScene template={template} state={state} theme={theme} />
-        </Group>
+        <ScaledScene template={template} state={state} theme={theme} scale={s} />
       </Canvas>
       <Text
         style={[styles.subtitle, { top: 610 * s, fontSize: 40 * s, color: theme.strong, opacity: state.sceneOpacity }]}

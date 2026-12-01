@@ -16,6 +16,8 @@ const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const webRoot = path.join(appRoot, 'dist/web');
 export const DEFAULT_PROOF_DIR = 'proof/tmp/verify-web';
 const TEMPLATE_ROW = 'template-row-voice-reveal';
+// The list row's Skia poster; the list screenshot waits for it to mount.
+const POSTER = 'poster-voice-reveal';
 const LAST_TICK = 696;
 // Mid-stage ticks: start, second line, third line, cross-fade. Pointer scrubbing resolves about
 // 1.8 ticks per CSS pixel, so the driver accepts +-2 ticks and records the tick actually shown.
@@ -80,6 +82,7 @@ async function shoot(proofDir: string) {
       page.on('pageerror', err => log.errors.push(String(err)));
       await page.goto(url);
       await page.getByText('Templates', { exact: true }).waitFor({ timeout: 30000 });
+      await page.getByTestId(POSTER).waitFor({ timeout: 30000 });
       await nextFrames(page);
       const list = `${theme}-01-list.png`;
       await page.screenshot({ path: path.join(proofDir, list), fullPage: true });

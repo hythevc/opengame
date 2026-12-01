@@ -1,5 +1,9 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { frameState } from '../render/frameState';
+import { POSTER_WIDTH, posterTick } from '../render/poster';
+import { RevealCanvas } from '../render/RevealCanvas';
 import type { RevealTemplate } from '../templates/types';
+import { validateTemplate } from '../templates/validate';
 import { radius, space, text, type Theme } from '../theme/tokens';
 import { aspectRatio, formatSeconds } from './format';
 
@@ -31,7 +35,7 @@ export function TemplateList({ templates, theme, build, onOpen }: Props) {
             style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.inset : theme.panel }]}
           >
             <View style={[styles.poster, { backgroundColor: theme.inset }]}>
-              <View style={[styles.posterOrb, { backgroundColor: theme.brand }]} />
+              <Poster template={template} theme={theme} />
               <Text style={[styles.badge, { backgroundColor: theme.action, color: theme.onAction }]}>{formatSeconds(template.durationSeconds)}</Text>
             </View>
             <View style={styles.rowText}>
@@ -48,14 +52,20 @@ export function TemplateList({ templates, theme, build, onOpen }: Props) {
   );
 }
 
+// A real frame of the template, drawn with Skia at its chosen cover frame. Invalid template data
+// keeps the plain tile rather than drawing a broken frame.
+function Poster({ template, theme }: { template: RevealTemplate; theme: Theme }) {
+  if (!validateTemplate(template).ok) return <View testID={`poster-fallback-${template.module}`} />;
+  return <RevealCanvas testID={`poster-${template.module}`} template={template} state={frameState(template, posterTick(template))} theme={theme} width={POSTER_WIDTH} />;
+}
+
 const styles = StyleSheet.create({
   screen: { padding: space[16], gap: space[12] },
   title: { fontSize: text.title + 8, fontWeight: '700' },
   lead: { fontSize: text.body },
   empty: { borderRadius: radius.xl, padding: space[16], gap: space[4] },
   row: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.xl, padding: space[12], gap: space[12] },
-  poster: { width: 112, height: 63, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  posterOrb: { width: 28, height: 28, borderRadius: 14 },
+  poster: { width: POSTER_WIDTH, height: (POSTER_WIDTH * 9) / 16, borderRadius: radius.lg, overflow: 'hidden' },
   badge: { position: 'absolute', right: space[4], bottom: space[4], fontSize: text.sm - 2, paddingHorizontal: space[4], borderRadius: radius.md, overflow: 'hidden' },
   rowText: { flex: 1, gap: space[4] },
   rowTitle: { fontSize: text.heading, fontWeight: '600' },

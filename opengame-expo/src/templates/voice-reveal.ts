@@ -26,4 +26,6 @@ export const voiceReveal: RevealTemplate = {
     subtitle: ['Ready, player.', 'Ready, player. One tap', 'Ready, player. One tap and the run begins.'],
     cardTitle: 'OpenGame',
   },
+  // Our own choice, not from the editable project: the settled title card the template ends on.
+  posterFrame: 348,
 };

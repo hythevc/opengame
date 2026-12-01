@@ -16,6 +16,13 @@ describe('template validation', () => {
     expect(validateTemplate(broken({ windows: { ...voiceReveal.windows, cardTitle: [250, 900] } })).ok).toBe(false);
   });
 
+  it('rejects a poster frame outside the duration', () => {
+    expect(validateTemplate(broken({ posterFrame: 349 }))).toEqual({ ok: false, errors: ['posterFrame must satisfy 0 <= posterFrame <= 348'] });
+    expect(validateTemplate(broken({ posterFrame: -1 })).ok).toBe(false);
+    expect(validateTemplate(broken({ posterFrame: Number.NaN })).ok).toBe(false);
+    expect(validateTemplate(broken({ posterFrame: 0 }))).toEqual({ ok: true });
+  });
+
   it('rejects a missing window', () => {
     const windows = { ...voiceReveal.windows } as Record<string, unknown>;
     delete windows.orbFade;
