@@ -34,7 +34,6 @@ export const PINNED_USED: readonly Reference[] = [
   { screen: 'List', source: 'Mobbin', name: 'Unfold templates for reels', url: 'https://mobbin.com/screens/6b2aac24-200d-4dff-8c3d-d48774be3c07' },
   { screen: 'List', source: 'Mobbin', name: 'Instagram edit cover', url: 'https://mobbin.com/screens/73bf71bf-879f-4f8a-adf5-9b83c73cd583' },
   { screen: 'List', source: 'Mobbin', name: 'X thumbnail, select frame', url: 'https://mobbin.com/screens/69a3d744-2dfa-4d61-9a43-4b6939ab3730' },
-  { screen: 'List', source: 'Mobbin', name: 'CapCut edit cover', url: 'https://mobbin.com/screens/a2c4a2cb-342b-4bd1-9ff7-b0357bc1647f' },
   { screen: 'List', source: 'Refero', name: 'YouTube movies list', url: 'https://refero.design/screens/c9451d7c-9429-451b-bf4d-7d5d6ad50d9e' },
   { screen: 'List', source: '21st.dev', name: 'Video Thumbnail Aspect Ratio', url: 'https://21st.dev/@shadcnspace/components/aspect-ratio-04' },
   { screen: 'Player', source: 'Refero', name: 'MasterClass trailer player', url: 'https://refero.design/screens/a81a8f59-335f-4a38-af1f-06877c24c62c' },
@@ -54,6 +53,7 @@ export const PINNED_REVIEWED: readonly Reference[] = [
   { screen: 'Player', source: 'Mobbin', name: 'Instagram editor', url: 'https://mobbin.com/screens/6ce460c6-5aa8-4009-8f77-f968f4350732' },
   { screen: 'Player', source: '21st.dev', name: 'Playback Scrubber', url: 'https://21st.dev/@sltowl/components/matte-scrub-slider' },
   { screen: 'Player', source: '21st.dev', name: 'Video Player', url: 'https://21st.dev/@mohammadshehadeh/components/video-player' },
+  { screen: 'List', source: 'Mobbin', name: 'CapCut edit cover, album tab active', url: 'https://mobbin.com/screens/a2c4a2cb-342b-4bd1-9ff7-b0357bc1647f' },
   { screen: 'List', source: 'Refero', name: 'Instagram all posts grid', url: 'https://refero.design/screens/264ab3eb-540c-45fd-909f-b3d074736d3d' },
   { screen: 'List', source: 'Refero', name: 'Pinterest visual search', url: 'https://refero.design/screens/34271d02-4ea2-4241-93f4-9798350d9b79' },
   { screen: 'List', source: 'Refero', name: 'Showcase watched grid', url: 'https://refero.design/screens/be1e31b5-34cb-4246-90e5-ff4fb94e060a' },
@@ -164,8 +164,8 @@ export function auditSpec(markdown: string, screens: readonly string[] = SCREENS
 
 test('spec section 7 matches the pinned reference lists exactly, with full IDs', () => {
   assert.deepEqual(auditSpec(spec), []);
-  assert.equal(PINNED_USED.length, 19);
-  assert.equal(PINNED_REVIEWED.length, 16);
+  assert.equal(PINNED_USED.length, 18);
+  assert.equal(PINNED_REVIEWED.length, 17);
   for (const screen of SCREENS) assert.ok(PINNED_USED.some(r => r.screen === screen), `${screen} has a pinned reference`);
 });
 

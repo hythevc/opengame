@@ -125,7 +125,6 @@ There is no router, no state library and no WebView.
 | List | [Unfold templates for reels (Mobbin)](https://mobbin.com/screens/6b2aac24-200d-4dff-8c3d-d48774be3c07) | Poster: the template's designed title frame fills the card. |
 | List | [Instagram edit cover (Mobbin)](https://mobbin.com/screens/73bf71bf-879f-4f8a-adf5-9b83c73cd583) | Poster frame: the cover is one frame chosen from the video, so it is template data (`posterFrame`), not a fixed rule. |
 | List | [X thumbnail, select frame (Mobbin)](https://mobbin.com/screens/69a3d744-2dfa-4d61-9a43-4b6939ab3730) | Poster frame: the thumbnail is a selected frame of the video. |
-| List | [CapCut edit cover (Mobbin)](https://mobbin.com/screens/a2c4a2cb-342b-4bd1-9ff7-b0357bc1647f) | Poster frame: the cover is selected from the video. |
 | List | [YouTube movies list (Refero)](https://refero.design/screens/c9451d7c-9429-451b-bf4d-7d5d6ad50d9e) | Poster: a real poster image as the leading thumbnail of each single-column row, with a duration overlay in its bottom-right corner. |
 | List | [Video Thumbnail Aspect Ratio (21st.dev)](https://21st.dev/@shadcnspace/components/aspect-ratio-04) | Poster: a 16:9 frame with the duration badge in the corner (idea only; web component, not used as code). |
 | Player | [MasterClass trailer player (Refero)](https://refero.design/screens/a81a8f59-335f-4a38-af1f-06877c24c62c) | Primary reference. Video first; a full-width progress bar with a handle; elapsed time at the left end and total at the right; a centred control group of rewind 10 s, play and forward 10 s, of which only play is kept; a small uppercase label, bold title and muted subtitle under the video. |
@@ -155,6 +154,7 @@ Appllama, also allowed by the owner: the independent verifier found that appllam
 | Player | [Instagram editor (Mobbin)](https://mobbin.com/screens/6ce460c6-5aa8-4009-8f77-f968f4350732) | Multi-track editing timeline; out of scope for a preview player. |
 | Player | [Playback Scrubber (21st.dev)](https://21st.dev/@sltowl/components/matte-scrub-slider) | Scrubber over an audio waveform; the template has no waveform. |
 | Player | [Video Player (21st.dev)](https://21st.dev/@mohammadshehadeh/components/video-player) | Web player with fading controls; the Refero screens already cover these controls. |
+| List | [CapCut edit cover, album tab active (Mobbin)](https://mobbin.com/screens/a2c4a2cb-342b-4bd1-9ff7-b0357bc1647f) | An "Edit cover" screen with its "Select from album" tab active, not "Select from video": it shows a cover image chosen from the album, not a frame picked from the video. |
 | List | [Instagram all posts grid (Refero)](https://refero.design/screens/264ab3eb-540c-45fd-909f-b3d074736d3d) | Thumbnail grid; the list keeps single-column rows. |
 | List | [Pinterest visual search (Refero)](https://refero.design/screens/34271d02-4ea2-4241-93f4-9798350d9b79) | Search preview with a bottom sheet of results, not a library list. |
 | List | [Showcase watched grid (Refero)](https://refero.design/screens/be1e31b5-34cb-4246-90e5-ff4fb94e060a) | Three-column poster grid; the list keeps single-column rows. |
