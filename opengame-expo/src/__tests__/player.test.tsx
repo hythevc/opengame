@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { FrameState } from '../render/frameState';
-import { TemplatePlayer, type FrameSource } from '../screens/TemplatePlayer';
+import { pressX, TemplatePlayer, type FrameSource } from '../screens/TemplatePlayer';
 import type { RevealTemplate } from '../templates/types';
 import { voiceReveal } from '../templates/voice-reveal';
 import { themes } from '../theme/tokens';
@@ -61,6 +61,24 @@ describe('TemplatePlayer', () => {
     await fireEvent.press(scrub, { nativeEvent: { locationX: 150 } });
     expect(tick()).toBe('5.8 s / 11.6 s · tick 348');
     expect(frames.running()).toBe(false);
+  });
+
+  it('ignores a scrub press without a finite position instead of producing NaN', async () => {
+    await mount();
+    const scrub = screen.getByTestId('scrub');
+    await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 28 } } });
+    await fireEvent.press(scrub, { nativeEvent: { locationX: 150 } });
+    await fireEvent.press(scrub, { nativeEvent: { locationX: Number.NaN } });
+    expect(tick()).toBe('5.8 s / 11.6 s · tick 348');
+  });
+
+  it('reads the press position from locationX (native) or offsetX (web)', () => {
+    expect(pressX({ locationX: 12, offsetX: 99 })).toBe(12);
+    expect(pressX({ offsetX: 75 })).toBe(75);
+    expect(pressX({ locationX: Number.NaN, offsetX: 75 })).toBe(75);
+    expect(pressX({})).toBeNull();
+    expect(pressX({ locationX: Number.NaN })).toBeNull();
+    expect(pressX({ locationX: '12' })).toBeNull();
   });
 
   it('holds the last frame at the end and replays from zero', async () => {

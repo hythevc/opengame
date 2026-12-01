@@ -1,0 +1,106 @@
+// The single reusable verification driver for opengame-expo (decision D3: web export as a
+// verification harness only; the Android emulator route follows decision D4).
+//   node --experimental-strip-types scripts/driver.ts prepare   # copy CanvasKit into public/
+//   node --experimental-strip-types scripts/driver.ts shoot     # serve dist/web, record proof
+// Uses the Playwright and Chromium already installed in the environment; nothing is installed.
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { createRequire } from 'node:module';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const webRoot = path.join(appRoot, 'dist/web');
+const proofDir = path.join(appRoot, 'proof/m2');
+const TEMPLATE_ROW = 'template-row-voice-reveal';
+const LAST_TICK = 696;
+const TICKS = [0, 130, 250, 440, LAST_TICK];
+
+type Locator = { click(o?: { position?: { x: number; y: number } }): Promise<void>; boundingBox(): Promise<{ width: number; height: number } | null>; textContent(): Promise<string | null>; waitFor(o?: { timeout?: number }): Promise<void> };
+type Page = { goto(url: string): Promise<unknown>; on(e: 'console', f: (m: { type(): string; text(): string }) => void): void; on(e: 'pageerror', f: (err: Error) => void): void; getByTestId(id: string): Locator; getByText(t: string, o?: { exact?: boolean }): Locator; screenshot(o: { path: string; fullPage?: boolean }): Promise<unknown>; evaluate<T>(f: () => T | Promise<T>): Promise<T> };
+type Browser = { newContext(o: Record<string, unknown>): Promise<{ newPage(): Promise<Page> }>; close(): Promise<void> };
+type Playwright = { chromium: { launch(o?: Record<string, unknown>): Promise<Browser> }; devices: Record<string, Record<string, unknown>> };
+
+function prepare() {
+  const wasm = path.join(appRoot, 'node_modules/canvaskit-wasm/bin/full/canvaskit.wasm');
+  mkdirSync(path.join(appRoot, 'public'), { recursive: true });
+  copyFileSync(wasm, path.join(appRoot, 'public/canvaskit.wasm'));
+  console.log('driver: copied canvaskit.wasm (canvaskit-wasm, BSD-3-Clause) into public/');
+}
+
+const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
+
+function serve(): Promise<Server> {
+  const server = createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    let file = path.join(webRoot, path.normalize(decodeURIComponent(url.pathname)));
+    if (!file.startsWith(webRoot) || !existsSync(file) || statSync(file).isDirectory()) file = path.join(webRoot, 'index.html');
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream' });
+    res.end(readFileSync(file));
+  });
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+const nextFrames = (page: Page) => page.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+
+async function shoot() {
+  if (!existsSync(path.join(webRoot, 'index.html'))) throw new Error('dist/web is missing; run the web export first');
+  const { chromium, devices } = createRequire(import.meta.url)('playwright') as Playwright;
+  const server = await serve();
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const browser = await chromium.launch();
+  const log: { url: string; boot: string[]; errors: string[]; shots: { file: string; theme: string; expectTick?: number; time?: string }[] } = { url, boot: [], errors: [], shots: [] };
+  mkdirSync(proofDir, { recursive: true });
+  try {
+    for (const theme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({ ...devices['Pixel 7'], colorScheme: theme });
+      const page = await context.newPage();
+      page.on('console', m => {
+        if (m.text().startsWith('BOOT_OK')) log.boot.push(m.text());
+        if (m.type() === 'error') log.errors.push(m.text());
+      });
+      page.on('pageerror', err => log.errors.push(String(err)));
+      await page.goto(url);
+      await page.getByText('Templates', { exact: true }).waitFor({ timeout: 30000 });
+      await nextFrames(page);
+      const list = `${theme}-01-list.png`;
+      await page.screenshot({ path: path.join(proofDir, list), fullPage: true });
+      log.shots.push({ file: list, theme });
+      await page.getByTestId(TEMPLATE_ROW).click();
+      await page.getByTestId('reveal-canvas').waitFor({ timeout: 30000 });
+      await page.getByTestId('play-toggle').click();
+      const scrub = page.getByTestId('scrub');
+      const box = await scrub.boundingBox();
+      if (!box) throw new Error('scrub bar has no layout');
+      for (const tick of theme === 'light' ? TICKS : [440]) {
+        await scrub.click({ position: { x: Math.min(box.width - 0.01, (tick / LAST_TICK) * box.width), y: box.height / 2 } });
+        await nextFrames(page);
+        const time = (await page.getByTestId('time').textContent()) ?? '';
+        if (!time.endsWith(`tick ${tick}`)) throw new Error(`expected tick ${tick}, player shows "${time}"`);
+        const file = `${theme}-02-player-tick-${String(tick).padStart(3, '0')}.png`;
+        await page.screenshot({ path: path.join(proofDir, file) });
+        log.shots.push({ file, theme, expectTick: tick, time });
+      }
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  writeFileSync(path.join(proofDir, 'driver-log.json'), `${JSON.stringify(log, null, 2)}\n`);
+  const failures = [...(log.boot.length === 0 ? ['no BOOT_OK console line'] : []), ...log.errors.map(e => `console error: ${e}`)];
+  for (const shot of log.shots) console.log(`driver: ${shot.file}${shot.time ? `  (${shot.time})` : ''}`);
+  console.log(`driver: ${log.boot[0] ?? 'BOOT_OK missing'}`);
+  if (failures.length) {
+    for (const f of failures) console.error(`driver: FAIL ${f}`);
+    process.exitCode = 1;
+  } else console.log(`driver: OK (${log.shots.length} screenshots in proof/m2)`);
+}
+
+const mode = process.argv[2];
+if (mode === 'prepare') prepare();
+else if (mode === 'shoot') await shoot();
+else {
+  console.error('usage: driver.ts prepare|shoot');
+  process.exitCode = 2;
+}

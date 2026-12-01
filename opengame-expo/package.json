@@ -8,15 +8,15 @@
     "start": "expo start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "test": "jest --ci",
+    "test": "EXPO_NO_TELEMETRY=1 jest --ci",
     "checks": "node --experimental-strip-types --test tests/*.test.ts",
     "guard": "node --experimental-strip-types scripts/licence-guard.ts",
     "licences": "node --experimental-strip-types scripts/check-licences.ts",
     "sdk": "node --experimental-strip-types scripts/check-expo-sdk.ts",
     "tokens": "node --experimental-strip-types scripts/generate-tokens.ts",
-    "export:android": "expo export --platform android --output-dir dist/android",
+    "export:android": "EXPO_NO_TELEMETRY=1 EXPO_OFFLINE=1 EXPO_PUBLIC_GIT_SHA=$(git rev-parse HEAD) expo export --platform android --output-dir dist/android --dump-sourcemap && node --experimental-strip-types scripts/check-android-bundle.ts",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run checks && npm run guard && npm run licences && npm run export:android && git rev-parse HEAD",
-    "verify:web": "expo export --platform web --output-dir dist/web && node --experimental-strip-types scripts/driver.ts"
+    "verify:web": "node --experimental-strip-types scripts/driver.ts prepare && EXPO_NO_TELEMETRY=1 EXPO_OFFLINE=1 EXPO_PUBLIC_GIT_SHA=$(git rev-parse HEAD) expo export --platform web --output-dir dist/web && node --experimental-strip-types scripts/driver.ts shoot"
   },
   "dependencies": {
     "@shopify/react-native-skia": "2.14.0",

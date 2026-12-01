@@ -21,6 +21,13 @@ export const animationFrames: FrameSource = onFrame => {
   return () => cancelAnimationFrame(id);
 };
 
+// Native press events carry locationX; web (verification harness) press events carry offsetX.
+// Returns null when neither is a finite number, so a bad event can never produce a NaN tick.
+export function pressX(nativeEvent: { locationX?: unknown; offsetX?: unknown }): number | null {
+  for (const value of [nativeEvent.locationX, nativeEvent.offsetX]) if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return null;
+}
+
 type Props = {
   template: RevealTemplate;
   theme: Theme;
@@ -69,8 +76,9 @@ export function TemplatePlayer({ template, theme, onBack, frames = animationFram
   const state = frameState(template, clock.tick);
   const fraction = end === 0 ? 0 : clock.tick / end;
   const scrub = (event: GestureResponderEvent) => {
-    if (scrubWidth <= 0) return;
-    const x = Math.max(0, Math.min(scrubWidth, event.nativeEvent.locationX));
+    const raw = pressX(event.nativeEvent);
+    if (scrubWidth <= 0 || raw === null) return;
+    const x = Math.max(0, Math.min(scrubWidth, raw));
     setPlaying(false);
     setClock(startClock(Math.round((x / scrubWidth) * end)));
   };
