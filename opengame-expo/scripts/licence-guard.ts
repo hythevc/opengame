@@ -172,30 +172,9 @@ const codePoint = (digits: string, radix: number) => {
   return Number.isFinite(n) && n <= 0x10ffff ? String.fromCodePoint(n) : '';
 };
 
-// The CSS cursor property is the only generic exemption: lowercase "cursor:" with a CSS cursor value,
-// in .css declarations or in a style object ({ cursor: 'pointer' }), never inside comments.
-const CURSOR_VALUE = '(?:auto|default|none|context-menu|help|pointer|progress|wait|cell|crosshair|text|vertical-text|alias|copy|move|no-drop|not-allowed|grab|grabbing|all-scroll|col-resize|row-resize|[nesw]{1,2}-resize|ew-resize|ns-resize|nesw-resize|nwse-resize|zoom-in|zoom-out|inherit|initial|unset|revert|revert-layer)';
-const CSS_CURSOR = new RegExp(`(^|[\\s{;])cursor(\\s*:\\s*(?:url\\([^)]*\\)[^,;}]*,\\s*)*${CURSOR_VALUE})(?=\\s*(?:!important)?\\s*(?:[;}]|$))`, 'gm');
-const STYLE_CURSOR = new RegExp(`(^|[\\s{,])cursor(\\s*:\\s*(['"])${CURSOR_VALUE}\\3)`, 'gm');
-
-function exemptCssCursor(text: string, file: string): string {
-  const ext = path.extname(file).toLowerCase();
-  const declaration = ext === '.css' ? CSS_CURSOR : /^\.(tsx?|jsx?|mjs|cjs)$/.test(ext) ? STYLE_CURSOR : null;
-  if (!declaration) return text;
-  const comments = ext === '.css' ? /\/\*[\s\S]*?\*\//g : /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
-  const drop = (code: string) => code.replace(declaration, (_m, before: string, rest: string) => before + rest);
-  let out = '';
-  let last = 0;
-  for (const comment of text.matchAll(comments)) {
-    out += drop(text.slice(last, comment.index)) + comment[0];
-    last = comment.index + comment[0].length;
-  }
-  return out + drop(text.slice(last));
-}
-
 // Decodes escapes, folds Unicode (NFKD, marks, lookalikes), strips invisible and control characters,
-// applies the CSS cursor exemption, then joins split strings ('Chat' + 'GPT', 'Cur'.concat('sor'), ...).
-export function normaliseForBrands(text: string, file = ''): string {
+// then joins split strings ('Chat' + 'GPT', 'Cur'.concat('sor'), ...).
+export function normaliseForBrands(text: string): string {
   const folded = text
     .replace(/\\u\{([0-9a-f]{1,6})\}/gi, (_m, h: string) => codePoint(h, 16))
     .replace(/\\u([0-9a-f]{4})/gi, (_m, h: string) => codePoint(h, 16))
@@ -206,7 +185,7 @@ export function normaliseForBrands(text: string, file = ''): string {
     .replace(/\p{M}/gu, '')
     .replace(/[\p{Cf}\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/gu, '')
     .replace(/[Ͱ-ϿЀ-ԯıℓɡ]/g, c => CONFUSABLES[c] ?? c);
-  return exemptCssCursor(folded, file)
+  return folded
     .replace(/\}\s*\$\{/g, '')
     .replace(/(['"`])\s*\.concat\(\s*(['"`])/g, '')
     .replace(/(['"`])\s*[+,]?\s*(['"`])/g, '');
@@ -214,17 +193,32 @@ export function normaliseForBrands(text: string, file = ''): string {
 
 const WORD = /[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+/g;
 
-export function findBrand(text: string, file = ''): string | null {
-  const normalised = normaliseForBrands(text, file);
+const isWordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+
+// A match is innocent when:
+//  - it contains separators but does not start and end on word boundaries ("side view", "sending mail"):
+//    split brands are whole tokens ("Cur sor", "G mail", "Chat/GPT", my_chat_gpt_key);
+//  - it is the lowercase generic word "cursor" (cursorPosition, "move the cursor"); "Cursor", "CURSOR" and
+//    split forms stay caught;
+//  - it lies wholly inside an exact word from ALLOWED_WORDS (device, precursor, thunderbolt, gleaned, ...).
+function innocent(normalised: string, hit: RegExpExecArray, brand: string, words: (readonly [number, number])[]): boolean {
+  const start = hit.index;
+  const end = start + hit[0].length;
+  if (hit[0].length !== brand.replace(/\s+/g, '').length) return isWordChar(normalised[start - 1]) || isWordChar(normalised[end]);
+  if (brand === 'Cursor' && hit[0] === 'cursor') return true;
+  const word = words.find(([s, e]) => s <= start && end <= e);
+  return word !== undefined && ALLOWED.has(normalised.slice(word[0], word[1]).toLowerCase());
+}
+
+export function findBrand(text: string): string | null {
+  const normalised = normaliseForBrands(text);
   const words = [...normalised.matchAll(WORD)].map(w => [w.index, w.index + w[0].length] as const);
-  for (const matcher of BRAND_MATCHERS) {
+  for (const [i, matcher] of BRAND_MATCHERS.entries()) {
+    const brand = BRANDS[i] ?? '';
     matcher.lastIndex = 0;
     for (let hit = matcher.exec(normalised); hit; hit = matcher.exec(normalised)) {
-      const start = hit.index;
-      const end = start + hit[0].length;
-      const word = words.find(([s, e]) => s <= start && end <= e);
-      if (!word || !ALLOWED.has(normalised.slice(word[0], word[1]).toLowerCase())) return hit[0];
-      matcher.lastIndex = start + 1;
+      if (!innocent(normalised, hit, brand, words)) return hit[0];
+      matcher.lastIndex = hit.index + 1;
     }
   }
   return null;
@@ -284,7 +278,7 @@ export function brandText(file: string): string | null {
 
 function brandHit(file: string): string | null {
   const text = brandText(file);
-  return text === null ? null : findBrand(text, file);
+  return text === null ? null : findBrand(text);
 }
 
 function walkAll(dir: string, repoRoot: string, out: string[] = []): string[] {

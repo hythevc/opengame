@@ -1,0 +1,5 @@
+{
+  "entries": [
+    { "text": "createCursor", "reason": "React reconciler internal function name, shipped by react-native (ReactFabric) and react-reconciler." }
+  ]
+}

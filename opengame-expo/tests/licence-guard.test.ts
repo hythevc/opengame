@@ -184,26 +184,44 @@ test('brands match as case-insensitive substrings, including camelCase and split
   assert.deepEqual(brandFiles(root), Object.keys(variants).map(f => `opengame-expo/v/${f}`).sort());
 });
 
-test('cursor exemption: lowercase CSS property with a CSS cursor value, in .css files or style objects only', () => {
-  const root = fixture('brands-css-cursor', {
-    'opengame-expo/web/a.css': '.a { cursor: pointer; }\n.b{cursor:not-allowed}\n.c { cursor: url(hand.png) 4 4, auto; }\n',
-    'opengame-expo/src/style.ts': "export const s = { cursor: 'pointer' };\n",
-    'opengame-expo/src/View.tsx': 'export const v = <div style={{ cursor: "grab" }} />;\n',
-    'opengame-expo/docs.md': '`cursor: pointer`\n',
-    'opengame-expo/web/comment.css': '/* cursor: pointer */\n',
-    'opengame-expo/src/comment.ts': "// cursor: 'pointer'\nexport const x = 1;\n",
-    'opengame-expo/src/block.ts': "/* { cursor: 'pointer' } */\nexport const y = 1;\n",
-    'opengame-expo/src/typed.ts': "export const cursor: string = 'x';\n",
-    'opengame-expo/web/bad-value.css': '.a { cursor: banana; }\n',
-    'opengame-expo/web/capital.css': '.a { Cursor: pointer; }\n',
+test('lowercase "cursor" is a generic word; capitalised, upper-case and split forms are the brand', () => {
+  const root = fixture('brands-cursor-word', {
+    'opengame-expo/web/a.css': '.a { cursor: pointer; }\n/* cursor: pointer */\n.b { cursor: banana; }\n',
+    'opengame-expo/src/style.ts': "export const s = { cursor: 'pointer' };\n// cursor: 'pointer'\nexport const cursor: string = 'x';\n",
+    'opengame-expo/src/position.ts': 'export const cursorPosition = 0;\nexport const cursorStyle = 1;\n',
+    'opengame-expo/docs.md': 'Move the cursor to the start. `cursor: pointer`\n',
     'opengame-expo/src/quoted.json': '{"cursor": "pointer"}\n',
-    'opengame-expo/notes.txt': 'cursor: pointer\n',
-    'opengame-expo/src/not-css.ts': 'export const cursorStyle = 1;\n',
+    'opengame-expo/b/capital.css': '.a { Cursor: pointer; }\n',
+    'opengame-expo/b/prose.md': 'Cursor is an editor.\n',
+    'opengame-expo/b/upper.txt': 'CURSOR\n',
+    'opengame-expo/b/hook.ts': 'export const useCursor = () => null;\n',
+    'opengame-expo/b/split-space.txt': 'Cur sor\n',
+    'opengame-expo/b/split-dash.txt': 'Cur-sor\n',
+    'opengame-expo/b/split-lower.txt': 'cur-sor\n',
   });
   assert.deepEqual(brandFiles(root), [
-    'opengame-expo/docs.md', 'opengame-expo/notes.txt', 'opengame-expo/src/block.ts', 'opengame-expo/src/comment.ts',
-    'opengame-expo/src/not-css.ts', 'opengame-expo/src/quoted.json', 'opengame-expo/src/typed.ts',
-    'opengame-expo/web/bad-value.css', 'opengame-expo/web/capital.css', 'opengame-expo/web/comment.css',
+    'opengame-expo/b/capital.css', 'opengame-expo/b/hook.ts', 'opengame-expo/b/prose.md',
+    'opengame-expo/b/split-dash.txt', 'opengame-expo/b/split-lower.txt', 'opengame-expo/b/split-space.txt', 'opengame-expo/b/upper.txt',
+  ]);
+});
+
+test('a separated match must start and end on word boundaries, so two ordinary words never form a brand', () => {
+  const root = fixture('brands-word-boundary', {
+    'opengame-expo/ok/side-view.md': 'Open the side view.\n',
+    'opengame-expo/ok/code-view.ts': '// code view\nexport const v = 1;\n',
+    'opengame-expo/ok/sending-mail.md': 'We are sending mail today.\n',
+    'opengame-expo/ok/keeping-lean.md': 'Keeping lean matters.\n',
+    'opengame-expo/ok/big-mail.txt': 'big mail\n',
+    'opengame-expo/bad/g-space.txt': 'Use G mail now.\n',
+    'opengame-expo/bad/g-dash.txt': 'G-mail\n',
+    'opengame-expo/bad/chat-slash.txt': 'Chat/GPT\n',
+    'opengame-expo/bad/snake.ts': 'export const my_chat_gpt_key = 1;\n',
+    'opengame-expo/bad/company.md': 'Browser Company\n',
+    'opengame-expo/bad/de-vi.txt': 'De vi\n',
+  });
+  assert.deepEqual(brandFiles(root), [
+    'opengame-expo/bad/chat-slash.txt', 'opengame-expo/bad/company.md', 'opengame-expo/bad/de-vi.txt',
+    'opengame-expo/bad/g-dash.txt', 'opengame-expo/bad/g-space.txt', 'opengame-expo/bad/snake.ts',
   ]);
 });
 
@@ -253,9 +271,9 @@ test('ordinary words that contain a brand pass only as exact words from ALLOWED_
     'opengame-expo/near/glean.txt': 'We glean data.\n',
     'opengame-expo/near/bolt.txt': 'Bolt\n',
     'opengame-expo/near/devi.txt': 'Devi\n',
-    'opengame-expo/near/gleaned-split.txt': 'glea ned\n',
+    'opengame-expo/near/glean-split.txt': 'Gle an\n',
   });
-  assert.deepEqual(brandFiles(root), ['opengame-expo/near/bolt.txt', 'opengame-expo/near/devi.txt', 'opengame-expo/near/devicex.txt', 'opengame-expo/near/glean.txt', 'opengame-expo/near/gleaned-split.txt']);
+  assert.deepEqual(brandFiles(root), ['opengame-expo/near/bolt.txt', 'opengame-expo/near/devi.txt', 'opengame-expo/near/devicex.txt', 'opengame-expo/near/glean-split.txt', 'opengame-expo/near/glean.txt']);
 });
 
 test('ALLOWED_WORDS is a reviewed list of lowercase words that each contain a brand but are not one', () => {
@@ -332,8 +350,9 @@ const PINNED_ALLOWLIST = [
   'docs/opengame-expo/phase-1-grill.md',
   'docs/opengame-expo/phase-1-review.md',
   'docs/opengame-expo/phase-1-spec.md',
-  'opengame-expo/package-lock.json',
+  'opengame-expo/bundle-string-allowlist.json',
   'opengame-expo/scripts/licence-guard.ts',
+  'opengame-expo/tests/check-bundle-brands.test.ts',
   'opengame-expo/tests/licence-guard.test.ts',
 ];
 
