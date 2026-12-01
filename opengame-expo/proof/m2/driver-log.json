@@ -1,0 +1,59 @@
+{
+  "url": "http://127.0.0.1:42265/",
+  "boot": [
+    "BOOT_OK 238fce9f9ee48b5c49f5f4c1ce5c759cb9cfeeb5",
+    "BOOT_OK 238fce9f9ee48b5c49f5f4c1ce5c759cb9cfeeb5"
+  ],
+  "errors": [],
+  "livePlayback": [
+    "light: paused after auto-play at \"0.3 s / 11.6 s · tick 16\"",
+    "light: played from 95% to the end and held \"11.6 s / 11.6 s · tick 696\"",
+    "dark: paused after auto-play at \"0.3 s / 11.6 s · tick 16\""
+  ],
+  "shots": [
+    {
+      "file": "light-01-list.png",
+      "theme": "light"
+    },
+    {
+      "file": "light-02-player-tick-000.png",
+      "theme": "light",
+      "targetTick": 0,
+      "time": "0.0 s / 11.6 s · tick 0"
+    },
+    {
+      "file": "light-02-player-tick-150.png",
+      "theme": "light",
+      "targetTick": 150,
+      "time": "2.5 s / 11.6 s · tick 150"
+    },
+    {
+      "file": "light-02-player-tick-300.png",
+      "theme": "light",
+      "targetTick": 300,
+      "time": "5.0 s / 11.6 s · tick 300"
+    },
+    {
+      "file": "light-02-player-tick-440.png",
+      "theme": "light",
+      "targetTick": 440,
+      "time": "7.3 s / 11.6 s · tick 440"
+    },
+    {
+      "file": "light-03-player-end-tick-696.png",
+      "theme": "light",
+      "targetTick": 696,
+      "time": "11.6 s / 11.6 s · tick 696"
+    },
+    {
+      "file": "dark-01-list.png",
+      "theme": "dark"
+    },
+    {
+      "file": "dark-02-player-tick-440.png",
+      "theme": "dark",
+      "targetTick": 440,
+      "time": "7.3 s / 11.6 s · tick 440"
+    }
+  ]
+}
