@@ -1,0 +1,52 @@
+# opengame-expo Phase 1: grill log
+
+Date: 2026-12-01. Base: `hythevc/opengame` `main` at `f837c192715dc2f4b518ab27211fc8a4efa550c6`.
+
+The requested `grilling` skill is not available in this environment ("not loaded"). This log is the fallback: every question is answered from a command run or a file read in this session. Items that only the owner can decide are listed as decisions, not as open questions.
+
+## Questions and answers
+
+| # | Question | Answer | Evidence |
+|---|---|---|---|
+| G1 | What is an "editable template"? | A motion catalog entry with an editable project at `library/templates/catalog/<id>/source/index.html`. Exactly 9 exist. They are not the game templates in `templates/games/`. | `find library/templates/catalog -maxdepth 3 -name index.html` returns 9 paths; [catalog README](../../library/templates/catalog/README.md) says "Nine entries now include editable project candidates". |
+| G2 | Are the 9 templates licence-clean for a shipped mobile app? | **No.** Each recreates a named third-party brand advertisement and ships third-party reference screenshots (`assets/reference-*.webp`) and a pointer to the original advertisement audio (`assets/lfs/original-audio.m4a`). One also ships third-party app icons. | Each `TEMPLATE.md` Acknowledgements: "Reference footage, brands, screenshots and fonts retain their original rights; the repository license does not relicense them." Sources: Lark, Granola, Google Doodle, Glean, Bolt, Xiaomi, Claude, The Browser Company, Webflow. `a28f0e5d` ships `app-chatgpt.png`, `app-gmail.png`, `app-google-docs.png`. |
+| G3 | Is any layer usable without that problem? | Possibly the authored layer: `motion.js`, `tracks.json`, `timeline.json` and `motion.md`, which sit in the repository under Apache-2.0. But its manifest labels it an "authored mechanism illustration" of the third-party advertisement, and content slots default to brand names. Whether that choreography may ship is a legal judgement for the owner. | `manifest.json` `provenance.referenceImplementation` = "authored mechanism illustration, not full visual reconstruction"; `contentSlots` defaults include "Webflow", "Think out loud with Claude", "Lark". |
+| G4 | Which template, if one is cleared? | `motion-dac924da-010f-4445-baf3-a39cb033e48f` ("Voice Circle Reveal"). It is the shortest (11.46 s), 2D, and its authored motion file is 1,013 bytes. It has 7 narrative stages and ships no third-party icon assets. | Comparison of the 9 manifests (canvas, fps, duration, scripts, slots) run on 2026-12-01; `dac924da` assets list: `motion.js` 1,013 B, `tracks.json` 7,536 B, no PNG icons. |
+| G5 | Can it render natively without WebView or web export? | Yes, by porting: draw the circle mask, caption words and slogan with React Native Skia, driven by the numeric tracks. GSAP is a DOM library and is not used. | `dac924da/source/index.html` loads only `gsap.min.js` and `motion.js`; `motion.js` contains one `gsap.timeline`. |
+| G6 | What fills the circle during 1.2–2.2 s, where the reference shows live footage? | Original procedural content (a gradient field drawn in Skia), never `reference-*.webp`. | `timeline.json` stage "生活画面填满" (footage fills the frame) at 1.2–2.2 s. |
+| G7 | How does this align with the Phase 0 mechanics (fixed 1/60 s pure-TypeScript simulation)? | Playback uses a pure TypeScript fixed-step clock at 1/60 s, with no React and no Skia imports in that module. Frame state is a pure function of the tick count, so it is deterministic and unit-testable. | Phase 0 facts as relayed in the brief. The Phase 0 spec itself is not in this repository or its branches (`git ls-remote --heads origin`, grep for "phase 0"). |
+| G8 | Which Expo SDK? | SDK 58: `expo ~58.1.0`, `react-native 0.88.1`, `react 19.3.0`, `@shopify/react-native-skia 2.14.0`, `typescript ~6.0.3`. Expo Go on the stores supports only the latest SDK, so there is no SDK mismatch today. | `npm view expo dist-tags` gives latest `58.1.0` (2026-11-26); `expo@58.1.0/bundledNativeModules.json`; `expo-template-blank-typescript@sdk-58/package.json`; Expo docs "expo-go-version-mismatch". |
+| G9 | Does the Node runtime here satisfy SDK 58? | Yes: Node 22.23.5 satisfies `^22.13.0`. The root repository CI pins 26.11.1; the app does not use the root CI. | `npm view expo@58.1.0 engines` and `@expo/cli` engines; `node -v`. |
+| G10 | Are EAS builds needed in Phase 1? | No. Expo Go runs the JavaScript bundle. EAS Free accounts cannot incur overage, and builds stop at the quota until the monthly reset. | Expo docs `billing/faq` ("Free plan accounts do not incur overage charges"). |
+| G11 | Can Expo's cloud simulators prove boot? | No: they are paid-only. | Expo docs `eas/simulators/reference/usage-and-billing` ("Only paid plans can start sessions"). |
+| G12 | Can boot be proven inside this container? | Not on a device: there is no `/dev/kvm` (no emulator), and installing an Android SDK is barred by the no-installs rule. In-container proofs are typecheck, lint, unit and render tests, and an Android Hermes bundle (`expo export --platform android`, which is not a web export). | `ls /dev/kvm` reports no such file. |
+| G13 | Then how is "app boots" proven? | Two free routes. (a) A Linux GitHub Actions job runs an Android emulator and captures a screenshot and logcat. Actions are free on public repositories, but the fork has never run Actions, so the owner must enable them. (b) The owner opens the app in Expo Go on an Android phone. Neither uses a Mac or a paid service. | `gh api repos/hythevc/opengame/actions/runs` reports `total_count=0`; the repository is public (`private=false`). |
+| G14 | Where does the code live? | `hythevc/opengame-expo` could not be created: the connector returned `403 Resource not accessible by integration`. Fallback: a self-contained `opengame-expo/` directory on branch `claude/festive-dirac-44hpzy` of `hythevc/opengame`. It is not an npm workspace and has its own lockfile, so it can be lifted out later with `git subtree split --prefix=opengame-expo`. | `gh api user/repos -f name=opengame-expo -F private=true …` returned 403 on 2026-12-01. |
+| G15 | Will the root repository checks scan the new directory? | Not by default: `tsconfig.backend.json` includes listed roots only, and `scripts/check.ts` reads `skills/` paths. This must be re-checked when code lands. | `grep -n include tsconfig.backend.json`; `grep -n readdir scripts/check.ts`. |
+| G16 | Do project dependency installs breach the "NO installs" rule? | Unresolved by evidence. Project dependencies installed into `opengame-expo/node_modules` from a lockfile are distinct from installing tools, plugins or skills, but the rule's text does not say so. Recorded as decision D2. | The rule text: "NO installs, NO plugins, NO hooks: use only what is already available in your environment." |
+| G17 | Which navigation library? | None. There are two screens (list and player), held in React state, with the Android back button handled through `BackHandler`. | Simplicity first; this removes one dependency. |
+| G18 | How does template data reach the app? | A TypeScript script (Node built-ins only) reads allowlisted fields (id, neutral title, duration, canvas, stages, tracks) and writes a generated module. It never copies `assets/`. A guard test fails if any asset byte or banned file appears under `opengame-expo/`. | Plan; enforced by the ledger PR guard. |
+| G19 | Fonts and audio? | System font only, and no audio in Phase 1. Original audio is excluded by licence. | G2. |
+| G20 | Are the excluded Tidebreaker assets identifiable by content? | Yes. Three images are blocked by SHA-256, and the preview video by its manifest hash. | `sha256sum templates/games/tidebreaker/cover.webp templates/games/tidebreaker/assets/*.webp`; `repository-media.json` entry `library/game-previews/tidebreaker.mp4` sha256 `a1eece7d…`. |
+| G21 | Is a Google Play developer account needed or verified? | Not needed in Phase 1 (no store submission). Not verified, because that requires a Google sign-in, which is barred. | Brief constraints. |
+| G22 | Telemetry? | Off: `EXPO_NO_TELEMETRY=1`, `NPM_CONFIG_UPDATE_NOTIFIER=false` and `NEXT_TELEMETRY_DISABLED=1` on every command and CI job. | Brief rule 5. |
+| G23 | UI layout? | Grounded in captured references (spec section 7), never a blank page. Feel and layout questions are settled with prototype screenshots at milestone 2. | Refero, Mobbin and 21st.dev searches on 2026-12-01. |
+
+## Assumptions (each to be proven or flagged)
+
+| # | Assumption | Status |
+|---|---|---|
+| A1 | The owner's Google Play developer account exists. | Not verified (needs a Google sign-in). Not needed in Phase 1. |
+| A2 | EAS Free covers Phase 1. | Proven for cost: Free cannot overcharge, and Phase 1 needs 0 EAS builds. The exact monthly build count was not read for the owner's account. |
+| A3 | The fork builds as-is. | Unproven: 0 Actions runs exist on the fork, and a local build needs `npm ci` plus Node 26.11.1. Not required by the app, which does not build the fork. |
+| A4 | Expo Go on the store currently ships SDK 58. | Inferred from the docs ("supports the latest Expo SDK version") and `latest` = 58.1.0. Not observed on a device. |
+| A5 | React Native Skia 2.14.0 is available inside Expo Go SDK 58. | Inferred from `bundledNativeModules.json`. Confirmed only by a device run. |
+
+## Decisions required from the owner
+
+| # | Decision | Why it blocks |
+|---|---|---|
+| D1 | Template licence route: (A) port only the authored layer of `dac924da` with neutral copy, original shapes, and no reference images, audio or brand names; (B) replace "editable template" in Phase 1 with an original template authored from scratch; or (C) wait for licence confirmation, which the owner would have to obtain because upstream contact is barred. | Brief stop condition "template licence problem". Milestone 3 cannot start without it. |
+| D2 | Whether installing project dependencies into `opengame-expo/node_modules` is permitted under the no-installs rule. | Milestone 2 needs `expo`, `react-native` and Skia to typecheck, lint and test. |
+| D3 | Boot-proof route: enable Actions on the fork for a Linux emulator job, and/or run Expo Go on an Android phone. | Milestone 2 asks for a screenshot or simulator log; this container cannot run an emulator. |
+| D4 | Optional: create `hythevc/opengame-expo` (github.com/new, "Add a README" ticked) and give the Claude GitHub App access to it. | The connector cannot create repositories, so work continues on the fallback branch. |
