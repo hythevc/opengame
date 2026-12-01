@@ -2,10 +2,12 @@
 // verification harness only; the Android emulator route follows decision D4).
 //   node --experimental-strip-types scripts/driver.ts prepare   # copy CanvasKit into public/
 //   node --experimental-strip-types scripts/driver.ts shoot [dir]  # serve dist/web, record proof in dir
-// The default dir is git-ignored, so `npm run verify:web` never rewrites committed proof; the committed
+//   node --experimental-strip-types scripts/driver.ts record [dir] # serve dist/web, record playback as MP4 and GIF
+// The default dirs are git-ignored, so `npm run verify:web` never rewrites committed proof; the committed
 // proof/m2 screenshots are written only by `npm run proof:m2`.
-// Uses the Playwright and Chromium already installed in the environment; nothing is installed.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+// Uses the Playwright, Chromium and ffmpeg already installed in the environment; nothing is installed.
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
@@ -15,6 +17,9 @@ import { fileURLToPath } from 'node:url';
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const webRoot = path.join(appRoot, 'dist/web');
 export const DEFAULT_PROOF_DIR = 'proof/tmp/verify-web';
+export const DEFAULT_RECORDING_DIR = 'proof/tmp/recording';
+// Captured PNG frames before encoding; always git-ignored.
+export const RECORDING_FRAMES_DIR = 'proof/tmp/recording-frames';
 const TEMPLATE_ROW = 'template-row-voice-reveal';
 // The list row's Skia poster; the list screenshot waits for it to mount.
 const POSTER = 'poster-voice-reveal';
@@ -33,8 +38,8 @@ const PHONE = {
 };
 const TOLERANCE = 2;
 
-type Locator = { click(o?: { position?: { x: number; y: number } }): Promise<void>; boundingBox(): Promise<{ width: number; height: number } | null>; textContent(): Promise<string | null>; waitFor(o?: { timeout?: number }): Promise<void> };
-type Page = { goto(url: string): Promise<unknown>; on(e: 'console', f: (m: { type(): string; text(): string }) => void): void; on(e: 'pageerror', f: (err: Error) => void): void; getByTestId(id: string): Locator; getByText(t: string, o?: { exact?: boolean }): Locator; screenshot(o: { path: string; fullPage?: boolean }): Promise<unknown>; evaluate<T>(f: () => T | Promise<T>): Promise<T> };
+type Locator = { getAttribute(name: string): Promise<string | null>; click(o?: { position?: { x: number; y: number } }): Promise<void>; boundingBox(): Promise<{ width: number; height: number } | null>; textContent(): Promise<string | null>; waitFor(o?: { timeout?: number }): Promise<void> };
+type Page = { goto(url: string): Promise<unknown>; on(e: 'console', f: (m: { type(): string; text(): string }) => void): void; on(e: 'pageerror', f: (err: Error) => void): void; getByTestId(id: string): Locator; getByText(t: string, o?: { exact?: boolean }): Locator; screenshot(o: { path: string; fullPage?: boolean }): Promise<unknown>; evaluate<T>(f: () => T | Promise<T>): Promise<T>; clock: { install(): Promise<void>; pauseAt(time: number): Promise<void>; runFor(ms: number): Promise<void> } };
 type Browser = { newContext(o: Record<string, unknown>): Promise<{ newPage(): Promise<Page> }>; close(): Promise<void> };
 type Playwright = { chromium: { launch(o?: Record<string, unknown>): Promise<Browser> } };
 
@@ -132,12 +137,138 @@ async function shoot(proofDir: string) {
   } else console.log(`driver: OK (${log.shots.length} screenshots in ${path.relative(appRoot, proofDir)})`);
 }
 
+// ffconcat list for the captured frames: each frame lasts until the next one was captured (in the page's
+// clock), and the last frame is held so the end card stays on screen.
+export function concatList(frames: readonly { file: string; atMs: number }[], holdMs: number): string {
+  if (frames.length === 0) throw new Error('no frames to encode');
+  const lines = ['ffconcat version 1.0'];
+  frames.forEach((frame, i) => {
+    const next = frames[i + 1];
+    const ms = next ? next.atMs - frame.atMs : holdMs;
+    if (!(ms > 0)) throw new Error(`frame ${frame.file} has a non-positive duration (${ms} ms)`);
+    lines.push(`file '${frame.file}'`, `duration ${(ms / 1000).toFixed(6)}`);
+  });
+  // The concat demuxer ignores the last entry's duration unless the file is repeated.
+  lines.push(`file '${frames[frames.length - 1]?.file}'`);
+  return `${lines.join('\n')}\n`;
+}
+
+function ffmpeg(args: string[]) {
+  const run = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { encoding: 'utf8' });
+  if (run.error || run.status !== 0) throw new Error(`ffmpeg failed: ${run.error?.message ?? run.stderr}`);
+}
+
+// Records the player playing Orb Reveal from tick 0 to the end. Playwright's fake clock drives the page's
+// timers and animation frames, so every captured frame is one 60 Hz display frame of the real app at a known
+// tick, independent of how long each screenshot takes. Light theme, Pixel 7 viewport.
+async function record(outDir: string) {
+  if (!existsSync(path.join(webRoot, 'index.html'))) throw new Error('dist/web is missing; run the web export first');
+  const version = spawnSync('ffmpeg', ['-hide_banner', '-version'], { encoding: 'utf8' });
+  if (version.error || version.status !== 0) throw new Error('record needs the ffmpeg already on PATH; the driver installs nothing');
+  const framesDir = path.join(appRoot, RECORDING_FRAMES_DIR);
+  rmSync(framesDir, { recursive: true, force: true });
+  mkdirSync(framesDir, { recursive: true });
+  mkdirSync(outDir, { recursive: true });
+  const { chromium } = createRequire(import.meta.url)('playwright') as Playwright;
+  const server = await serve();
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const browser = await chromium.launch();
+  const boot: string[] = [];
+  const errors: string[] = [];
+  const frames: { file: string; atMs: number; tick: number }[] = [];
+  try {
+    const page = await (await browser.newContext({ ...PHONE, colorScheme: 'light' })).newPage();
+    page.on('console', m => {
+      if (m.text().startsWith('BOOT_OK')) boot.push(m.text());
+      if (m.type() === 'error') errors.push(m.text());
+    });
+    page.on('pageerror', err => errors.push(String(err)));
+    await page.clock.install();
+    await page.goto(url);
+    await page.getByText('Templates', { exact: true }).waitFor({ timeout: 30000 });
+    await page.getByTestId(POSTER).waitFor({ timeout: 30000 });
+    await page.getByTestId(TEMPLATE_ROW).click();
+    await page.getByTestId('reveal-canvas').waitFor({ timeout: 30000 });
+    // Pause the auto-play and scrub to the start (x = 0 is exactly tick 0).
+    await page.getByTestId('play-toggle').click();
+    const scrub = page.getByTestId('scrub');
+    const box = await scrub.boundingBox();
+    if (!box) throw new Error('scrub bar has no layout');
+    await scrub.click({ position: { x: 0, y: box.height / 2 } });
+    const readTick = async () => Number(/tick (\d+)$/.exec((await page.getByTestId('tick-readout').textContent()) ?? '')?.[1]);
+    if ((await readTick()) !== 0) throw new Error('could not return to tick 0');
+    // From here time moves only when the driver advances it.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    await page.getByTestId('play-toggle').click();
+    const settle = () => page.evaluate(() => new Promise<void>(resolve => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => resolve();
+      channel.port2.postMessage(null);
+    }));
+    const capture = async () => {
+      await settle();
+      await settle();
+      const file = `${String(frames.length).padStart(4, '0')}.png`;
+      const tick = await readTick();
+      const atMs = await page.evaluate(() => performance.now());
+      await page.screenshot({ path: path.join(framesDir, file) });
+      frames.push({ file, atMs, tick });
+      return tick;
+    };
+    if ((await page.getByTestId('play-toggle').getAttribute('aria-label')) !== 'Pause') throw new Error('playback did not start');
+    await capture();
+    while ((frames[frames.length - 1]?.tick ?? 0) < LAST_TICK) {
+      if (frames.length > 2000) throw new Error('playback did not reach the end');
+      await page.clock.runFor(1000 / 60);
+      await capture();
+    }
+    // One more display frame so the canvas draws the final state, then hold it.
+    await page.clock.runFor(1000 / 60);
+    await capture();
+    if ((await page.getByTestId('replay').getAttribute('aria-label')) !== 'Replay') throw new Error('the end state does not offer Replay');
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  const ticks = frames.map(f => f.tick);
+  if (ticks.some((t, i) => i > 0 && t < (ticks[i - 1] ?? 0))) throw new Error('ticks went backwards');
+  if (ticks[0] !== 0 || ticks[ticks.length - 1] !== LAST_TICK) throw new Error(`expected ticks 0..${LAST_TICK}, got ${ticks[0]}..${ticks[ticks.length - 1]}`);
+  writeFileSync(path.join(framesDir, 'frames.ffconcat'), concatList(frames, 1500));
+  const input = ['-f', 'concat', '-i', path.join(framesDir, 'frames.ffconcat')];
+  const clean = ['-map_metadata', '-1', '-fflags', '+bitexact'];
+  const mp4 = path.join(outDir, 'orb-reveal-player.mp4');
+  const gif = path.join(outDir, 'orb-reveal-player.gif');
+  // H.264 needs even dimensions: drop the last, empty row of the 839-pixel-high viewport.
+  ffmpeg([...input, '-vf', 'fps=30,crop=412:838:0:0,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-threads', '1', '-movflags', '+faststart', ...clean, '-flags:v', '+bitexact', mp4]);
+  ffmpeg([...input, '-vf', 'fps=12,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', '-loop', '0', ...clean, gif]);
+  const frameMs = frames.slice(1).map((f, i) => Math.round((f.atMs - (frames[i]?.atMs ?? 0)) * 1000) / 1000);
+  const log = {
+    url, viewport: PHONE.viewport, theme: 'light', boot, errors,
+    frames: frames.length, firstTick: ticks[0], lastTick: ticks[ticks.length - 1],
+    frameMs: { min: Math.min(...frameMs), max: Math.max(...frameMs) },
+    playbackMs: Math.round((frames[frames.length - 1]?.atMs ?? 0) - (frames[0]?.atMs ?? 0)),
+    files: Object.fromEntries([mp4, gif].map(f => [path.basename(f), statSync(f).size])),
+    ffmpeg: version.stdout.split('\n')[0],
+    ticks,
+  };
+  writeFileSync(path.join(outDir, 'recording-log.json'), `${JSON.stringify(log, null, 2)}\n`);
+  console.log(`driver: recorded ${frames.length} frames, ticks ${ticks[0]}..${ticks[ticks.length - 1]}, ${log.playbackMs} ms of page time`);
+  for (const [name, size] of Object.entries(log.files)) console.log(`driver: ${name} ${size} bytes`);
+  console.log(`driver: ${boot[0] ?? 'BOOT_OK missing'}`);
+  const failures = [...(boot.length === 0 ? ['no BOOT_OK console line'] : []), ...errors.map(e => `console error: ${e}`)];
+  if (failures.length) {
+    for (const f of failures) console.error(`driver: FAIL ${f}`);
+    process.exitCode = 1;
+  } else console.log(`driver: OK (recording in ${path.relative(appRoot, outDir)}; ${readdirSync(framesDir).length - 1} frames kept in ${RECORDING_FRAMES_DIR})`);
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const mode = process.argv[2];
   if (mode === 'prepare') prepare();
   else if (mode === 'shoot') await shoot(path.join(appRoot, process.argv[3] ?? DEFAULT_PROOF_DIR));
+  else if (mode === 'record') await record(path.join(appRoot, process.argv[3] ?? DEFAULT_RECORDING_DIR));
   else {
-    console.error('usage: driver.ts prepare|shoot [dir]');
+    console.error('usage: driver.ts prepare|shoot|record [dir]');
     process.exitCode = 2;
   }
 }
