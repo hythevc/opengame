@@ -94,6 +94,7 @@ Exact direct dependencies (D2). Each was pinned and licence-checked with `npm vi
 | `@shopify/react-native-skia` | `2.14.0` | MIT | drawing (bundled in Expo Go) |
 | `typescript` (dev) | `6.0.3` | Apache-2.0 | SDK template pin |
 | `@types/react` (dev) | `19.3.3` | MIT | SDK template pin |
+| `@types/node` (dev) | `22.20.7` | MIT | Node types for `scripts/` and `tests/` (TypeScript 6 needs `types: ["node"]`) |
 | `jest` (dev) | `30.5.2` | MIT | peer of `jest-expo` |
 | `jest-expo` (dev) | `58.0.16` | MIT | test preset |
 | `@react-native/jest-preset` (dev) | `0.88.1` | MIT | peer of `jest-expo` |
