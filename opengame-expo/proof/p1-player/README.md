@@ -1,6 +1,6 @@
 # Phase 1 proof: reference-locked player screen
 
-Code SHA: `09721e9e9be4e55024c8af31ed5c3c4b5a3251e6` (the `BOOT_OK` line in `driver-log.json`). This replaces the first version, made at `36678f1`, which is kept in git history; it shows the player after the fresh-context review fixes. Template: `motion-dac924da-010f-4445-baf3-a39cb033e48f` ("Orb Reveal"); words and art are original (decision D1(A)).
+Code SHA: `335890173d24e66b7210e257589840f5a03382a4` (the `BOOT_OK` line in `driver-log.json`). Earlier versions, made at `36678f1` and `09721e9`, are kept in git history. This one shows the player after the second fresh-context re-review: a notch marks the position on the seek bar, and tapping the stage plays or pauses.
 
 Made with the single driver, through the web export used as a verification harness only (decision D3):
 
@@ -13,7 +13,7 @@ The driver serves `dist/web` and opens it in headless Chromium with a Pixel 7 vi
 | File | Shows |
 |---|---|
 | `light-01-list.png`, `dark-01-list.png` | Template list with the real poster frame |
-| `light-02-player-tick-000.png` … `-440.png` | Player at ticks 0, 150, 300 and 440: stage, tap-to-seek bar (accent fill over a muted track, no handle), elapsed time, tick and total, play button, label, title and description |
+| `light-02-player-tick-000.png` … `-440.png` | Player at ticks 0, 150, 300 and 440: stage, tap-to-seek bar (accent fill, a 3 pt notch in the page colour at the position, muted track; no round handle), elapsed time, tick and total, play button, label, title and description. Notch measured in `light-02-player-tick-440.png` at x 255–257 (tick 440 predicts 256.2): 6.24:1 against the fill and 3.32:1 against the track; in `dark-02-player-tick-440.png`, 12.70:1 and 5.47:1 |
 | `light-03-player-end-tick-696.png` | End held by real playback; the button shows the replay glyph |
 | `dark-02-player-tick-440.png` | Dark theme at tick 440 |
 

@@ -4,7 +4,7 @@
 
 **This is a web-harness recording, not a device recording.** It shows the app's web export, used as a verification harness only (decision D3), running in headless Chromium. Nothing here was recorded on a phone or an emulator; that proof is still open.
 
-Code SHA: `09721e9e9be4e55024c8af31ed5c3c4b5a3251e6`. This is the `BOOT_OK` line in `recording-log.json`, the commit the web export was built from: the player after the fresh-context review fixes. The first version of this recording, made at `e213b80` (app source as at `775bfa0`), is kept in git history.
+Code SHA: `335890173d24e66b7210e257589840f5a03382a4`. This is the `BOOT_OK` line in `recording-log.json`, the commit the web export was built from: the player after the second fresh-context re-review (a notch marks the position on the seek bar). Earlier versions of this recording, made at `e213b80` and `09721e9`, are kept in git history.
 
 Template: `motion-dac924da-010f-4445-baf3-a39cb033e48f` ("Orb Reveal"). Words and art are original (decision D1(A)).
 
@@ -28,6 +28,6 @@ npm run verify:web && node --experimental-strip-types scripts/driver.ts record p
 
 | File | Format | Size |
 |---|---|---|
-| `orb-reveal-player.mp4` | H.264, 30 fps, 412×838 (the last empty pixel row is cropped, because H.264 needs an even height), 13.2 s | 91,684 bytes |
-| `orb-reveal-player.gif` | GIF, 12 fps, 412×839, 128-colour palette, loops, 13.2 s | 143,052 bytes |
+| `orb-reveal-player.mp4` | H.264, 30 fps, 412×838 (the last empty pixel row is cropped, because H.264 needs an even height), 13.2 s | 91,157 bytes |
+| `orb-reveal-player.gif` | GIF, 12 fps, 412×839, 128-colour palette, loops, 13.2 s | 144,632 bytes |
 | `recording-log.json` | Boot line, frame count, page time, file sizes and the tick of every frame | text |

@@ -1,14 +1,14 @@
 {
-  "url": "http://127.0.0.1:44211/",
+  "url": "http://127.0.0.1:36653/",
   "boot": [
-    "BOOT_OK 09721e9e9be4e55024c8af31ed5c3c4b5a3251e6",
-    "BOOT_OK 09721e9e9be4e55024c8af31ed5c3c4b5a3251e6"
+    "BOOT_OK 335890173d24e66b7210e257589840f5a03382a4",
+    "BOOT_OK 335890173d24e66b7210e257589840f5a03382a4"
   ],
   "errors": [],
   "livePlayback": [
-    "light: paused after auto-play at \"0.2 s · tick 11\"",
+    "light: paused after auto-play at \"0.2 s · tick 10\"",
     "light: played from 95% to the end and held \"11.6 s · tick 696\"",
-    "dark: paused after auto-play at \"0.2 s · tick 12\""
+    "dark: paused after auto-play at \"0.2 s · tick 13\""
   ],
   "touch": [
     {
