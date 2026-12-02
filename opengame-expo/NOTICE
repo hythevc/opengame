@@ -1,0 +1,25 @@
+opengame-expo
+Copyright the hythevc/opengame contributors.
+
+Licensed under the Apache License, Version 2.0. The full text is in the LICENSE
+file in this folder, a copy of the hythevc/opengame repository's root LICENSE.
+
+Origin chain, as relayed in the project brief. It is recorded here as relayed:
+the origin commit could not be checked from the shallow clone used to write
+this app (grill log entry A6 in the hythevc/opengame repository).
+
+  nexu-io/openmotion at commit 1c9ecaae
+  -> nexu-io/opengame
+  -> hythevc/opengame, where this app was written
+
+What this app reuses: only the frame timing (frame windows, frame rate,
+duration and canvas size) of one template from that repository's own
+editable project library/templates/catalog/motion-dac924da-010f-4445-baf3-a39cb033e48f,
+under the owner's decision D1, option A. Its words, art and code are original.
+
+Catalog templates, their assets, and the third-party screens consulted as
+design references (listed in the phase 1 spec, section 7) all
+keep their original rights. None of their assets or code are included here.
+
+Third-party npm packages keep their own licences; scripts/check-licences.ts
+checks every package in the lockfile against an allowlist.
