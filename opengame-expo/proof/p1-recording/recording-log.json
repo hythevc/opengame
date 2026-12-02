@@ -1,12 +1,12 @@
 {
-  "url": "http://127.0.0.1:38591/",
+  "url": "http://127.0.0.1:42423/",
   "viewport": {
     "width": 412,
     "height": 839
   },
   "theme": "light",
   "boot": [
-    "BOOT_OK 335890173d24e66b7210e257589840f5a03382a4"
+    "BOOT_OK 9b86fdd099a4684beb69a1d3b3a221fd42d78707"
   ],
   "errors": [],
   "frames": 686,
@@ -18,8 +18,8 @@
   },
   "playbackMs": 11645,
   "files": {
-    "orb-reveal-player.mp4": 91157,
-    "orb-reveal-player.gif": 144632
+    "orb-reveal-player.mp4": 96072,
+    "orb-reveal-player.gif": 155538
   },
   "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
   "ticks": [
