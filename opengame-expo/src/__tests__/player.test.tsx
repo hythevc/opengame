@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { FrameState } from '../render/frameState';
-import { pressX, TemplatePlayer, TOUCH, TRACK_OPACITY, type FrameSource } from '../screens/TemplatePlayer';
+import { NOTCH_WIDTH, pressX, TemplatePlayer, TOUCH, TRACK_OPACITY, type FrameSource } from '../screens/TemplatePlayer';
 import { blend, contrastRatio } from '../theme/contrast';
 import type { RevealTemplate } from '../templates/types';
 import { voiceReveal } from '../templates/voice-reveal';
@@ -92,6 +92,44 @@ describe('TemplatePlayer', () => {
     expect(screen.getByTestId('scrub')).toHaveStyle({ height: TOUCH });
     const marginTop = (screen.getByTestId('times').props.style as { marginTop?: number }).marginTop ?? 0;
     expect(marginTop).toBeGreaterThanOrEqual(0);
+  });
+
+  it('marks the position with a notch at the fill edge, not a round handle', async () => {
+    await mount(voiceReveal, 348);
+    expect(screen.queryByTestId('scrub-thumb')).toBeNull();
+    const notch = screen.getByTestId('scrub-notch');
+    expect(notch).toHaveStyle({ left: '50%', width: NOTCH_WIDTH, backgroundColor: themes.light.bg });
+    expect(NOTCH_WIDTH).toBeLessThanOrEqual(4);
+  });
+
+  it('the notch is at least 3:1 against both the played fill and the unplayed track in both themes', () => {
+    for (const theme of [themes.light, themes.dark]) {
+      expect(contrastRatio(theme.bg, theme.accent)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(theme.bg, blend(theme.muted, theme.bg, TRACK_OPACITY))).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('seeking from the end state stays paused instead of restarting playback', async () => {
+    const { frames } = await mount(voiceReveal, 690);
+    for (let i = 0; i < 5; i += 1) await frames.step(0.1);
+    expect(tick()).toBe('tick 696');
+    const scrub = screen.getByTestId('scrub');
+    await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 44 } } });
+    await fireEvent.press(scrub, { nativeEvent: { locationX: 75 } });
+    expect(tick()).toBe('tick 174');
+    expect(frames.running()).toBe(false);
+    expect(screen.getByTestId('play-toggle').props.accessibilityLabel).toBe('Play');
+  });
+
+  it('tapping the stage plays or pauses, and replays from the end', async () => {
+    const { frames } = await mount();
+    await fireEvent.press(screen.getByTestId('stage'));
+    expect(frames.running()).toBe(false);
+    await fireEvent.press(screen.getByTestId('stage'));
+    expect(frames.running()).toBe(true);
+    await mount(voiceReveal, 696);
+    await fireEvent.press(screen.getAllByTestId('stage').at(-1)!);
+    expect(screen.getAllByTestId('tick-readout').at(-1)?.props.children).toBe('tick 0');
   });
 
   it('draws the unplayed track at 3:1 contrast or more against the background in both themes', () => {

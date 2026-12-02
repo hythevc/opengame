@@ -78,8 +78,12 @@ export function TemplatePlayer({ template, theme, onBack, frames = animationFram
   const percent = `${fraction * 100}%` as const;
   const elapsed = formatSeconds(ticksToSeconds(clock.tick));
   const total = formatSeconds(template.durationSeconds);
-  // Seeking keeps the play state: a playing template plays on from the new position.
-  const seek = (target: number) => setClock(startClock(Math.max(0, Math.min(end, target))));
+  // Seeking keeps the play state: a playing template plays on from the new position. From the end state
+  // (Replay showing) it stays paused, so a tap on the bar never restarts playback by itself.
+  const seek = (target: number) => {
+    if (clock.tick >= end) setPlaying(false);
+    setClock(startClock(Math.max(0, Math.min(end, target))));
+  };
   const scrub = (event: GestureResponderEvent) => {
     const raw = pressX(event.nativeEvent);
     if (scrubWidth <= 0 || raw === null) return;
@@ -102,9 +106,11 @@ export function TemplatePlayer({ template, theme, onBack, frames = animationFram
   return (
     <View style={styles.screen}>
       {back}
-      <View testID="stage" style={styles.stage} onLayout={(e: LayoutChangeEvent) => setCanvasWidth(e.nativeEvent.layout.width)}>
+      {/* Tapping the stage plays, pauses or replays, like a play control over the video; the labelled button
+          below stays the accessible control, so the stage itself is not a separate accessibility element. */}
+      <Pressable testID="stage" accessible={false} onPress={toggle} style={styles.stage} onLayout={(e: LayoutChangeEvent) => setCanvasWidth(e.nativeEvent.layout.width)}>
         {canvasWidth > 0 ? <RevealCanvas template={template} state={state} theme={theme} width={canvasWidth} /> : null}
-      </View>
+      </Pressable>
       <View>
         <Pressable
           testID="scrub"
@@ -117,10 +123,12 @@ export function TemplatePlayer({ template, theme, onBack, frames = animationFram
           onPress={scrub}
           style={styles.scrub}
         >
-          {/* Tap-to-seek bar: the fill's edge marks the position; there is no handle, so nothing suggests dragging. */}
+          {/* Tap-to-seek bar: a notch in the page colour marks the position at the fill's edge; there is no
+              round handle, so nothing suggests dragging. */}
           <View pointerEvents="none" style={styles.track}>
             <View testID="scrub-track" style={[StyleSheet.absoluteFill, { backgroundColor: theme.muted, opacity: TRACK_OPACITY }]} />
             <View testID="scrub-fill" style={[styles.fill, { width: percent, backgroundColor: theme.accent }]} />
+            <View testID="scrub-notch" style={[styles.notch, { left: percent, width: NOTCH_WIDTH, backgroundColor: theme.bg }]} />
           </View>
         </Pressable>
         <View testID="times" style={styles.times}>
@@ -182,8 +190,10 @@ const glyph = StyleSheet.create({
 // Minimum touch target (iOS 44 pt; Android asks 48 dp, so 44 is the floor here).
 export const TOUCH = 44;
 // The unplayed track is the theme's muted colour at this opacity: at least 3:1 against the background
-// in both themes (WCAG 1.4.11), while the accent fill stays distinct from it.
+// in both themes (WCAG 1.4.11). The accent fill and this track differ by hue but not by 3:1 in luminance,
+// so the position is marked by a notch in the background colour, at least 3:1 against both.
 export const TRACK_OPACITY = 0.7;
+export const NOTCH_WIDTH = 3;
 // Values with no design-system role: the round transport button's diameter and the label's letter spacing
 // (the MasterClass reference's spaced uppercase label).
 const TRANSPORT_SIZE = 56;
@@ -198,6 +208,7 @@ const styles = StyleSheet.create({
   scrub: { height: TOUCH, justifyContent: 'center' },
   track: { height: 4, borderRadius: 2, overflow: 'hidden' },
   fill: { height: '100%' },
+  notch: { position: 'absolute', top: 0, bottom: 0, marginLeft: -NOTCH_WIDTH / 2 },
   times: { flexDirection: 'row' },
   // Three equal columns keep the centred tick readout still as the elapsed time grows a digit.
   time: { flex: 1, fontSize: text.sm, fontVariant: ['tabular-nums'] },

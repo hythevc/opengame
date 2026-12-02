@@ -49,15 +49,15 @@ export const PINNED_USED: readonly Reference[] = [
   { screen: 'List', source: '21st.dev', name: 'Video Thumbnail Aspect Ratio', url: 'https://21st.dev/@shadcnspace/components/aspect-ratio-04',
     note: 'Poster: a 16:9 frame with the duration badge in the corner (idea only; web component, not used as code).' },
   { screen: 'Player', source: 'Refero', name: 'MasterClass trailer player', url: 'https://refero.design/screens/a81a8f59-335f-4a38-af1f-06877c24c62c',
-    note: 'Primary reference. Taken: video first; the play control from its centred group of rewind 10 s, play and forward 10 s (the two 10 s buttons are left out); a small uppercase label, bold title and muted subtitle under the video. Not taken: its progress bar, which runs edge to edge along the video\'s bottom edge with both times above it (elapsed at the left, total right of centre, settings and full-screen icons at the right end); the bar and times here follow Headspace.' },
+    note: 'Primary reference. Taken: video first; the centring of its play control (there a bare triangle between rewind 10 s and forward 10 s; the round disc here comes from Headspace, and the 10 s buttons are left out); a small uppercase label, bold title and muted subtitle under the video. Not taken: its progress bar, which runs edge to edge along the video\'s bottom edge with both times above it (elapsed at the left, total right of centre, settings and full-screen icons at the right end); the bar and times here follow Headspace.' },
   { screen: 'Player', source: 'Refero', name: 'Headspace workout player', url: 'https://refero.design/screens/9bc8f54b-57b9-4328-9bce-7ec5e402bbe8',
-    note: 'Taken: a thin slider with elapsed time on the left and total on the right beneath it; a large circular pause/play button. Not taken: its round thumb, because the bar here is tap-to-seek and shows no draggable handle.' },
+    note: 'Taken: a thin slider with elapsed time on the left and total on the right beneath it; the round disc of its large pause/play button, at 56 pt here against about 95 pt there. Not taken: its round thumb, because the bar here is tap-to-seek and shows no draggable handle.' },
   { screen: 'Player', source: 'Refero', name: 'X video player', url: 'https://refero.design/screens/c2879dc6-2133-4d25-a0db-e7e347841165',
     note: 'Taken: an icon-only pause/play control with no text label. Not taken: its placement beside the slider, and the slider\'s round thumb.' },
   { screen: 'Player', source: 'Mobbin', name: 'YouTube editor preview', url: 'https://mobbin.com/screens/3564cf4b-0f56-43ed-8269-fa743ba76896',
-    note: 'Taken: a circular, icon-only play button. There it is left-aligned directly under the preview; here it is centred under the time row.' },
+    note: 'Taken: only its circular, icon-only play button. The screen is a multi-track editor, and its timeline, tracks and toolbar are not taken, as with the editors listed as not used. There the button is left-aligned directly under the preview; here it is centred under the time row.' },
   { screen: 'Player', source: 'Mobbin', name: 'Unfold project preview', url: 'https://mobbin.com/screens/2f0354b9-63c0-4911-b389-0f6fdd4381a6',
-    note: 'Taken: a thin full-width track. In Unfold it sits under a play/time pill and a volume button, below the preview rather than directly under it; its small dot thumb is not taken.' },
+    note: 'Taken: a thin track. In Unfold it is inset about 32 pt from each side and sits under a play/time pill and a volume button, below the preview rather than directly under it; its small dot thumb is not taken.' },
   { screen: 'Player', source: '21st.dev', name: 'Filmstrip Scrub', url: 'https://21st.dev/@rmahammad/components/filmstrip-scrub',
     note: 'Live timecode set in fixed-width digits (idea only; web component, not used as code).' },
 ];
@@ -243,8 +243,11 @@ test('plant: swapping two URLs fails', () => {
 });
 
 test('plant: rewording one note fails, in either table', () => {
-  const used = auditSpec(spec.replace('Taken: a thin full-width track.', 'Taken: a thin full-width track, directly under the preview.'));
+  // Re-plant the old, wrong Unfold claim ("full-width"): the pinned note must reject it.
+  assert.ok(spec.includes('Taken: a thin track. In Unfold'), 'plant target not found');
+  const used = auditSpec(spec.replace('Taken: a thin track. In Unfold', 'Taken: a thin full-width track. In Unfold'));
   assert.ok(used.some(p => p.startsWith('used: pinned row missing or changed: Player · Mobbin · Unfold project preview')), used.join('\n'));
+  assert.ok(spec.includes('Scrubber over an audio waveform; the template has no waveform.'), 'plant target not found');
   const reviewed = auditSpec(spec.replace('Scrubber over an audio waveform; the template has no waveform.', 'Scrubber over an audio waveform.'));
   assert.ok(reviewed.some(p => p.startsWith('reviewed: pinned row missing or changed: Player · 21st.dev · Playback Scrubber')), reviewed.join('\n'));
 });
