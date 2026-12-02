@@ -38,7 +38,7 @@ const PHONE = {
 };
 const TOLERANCE = 2;
 
-type Locator = { getAttribute(name: string): Promise<string | null>; click(o?: { position?: { x: number; y: number } }): Promise<void>; boundingBox(): Promise<{ width: number; height: number } | null>; textContent(): Promise<string | null>; waitFor(o?: { timeout?: number }): Promise<void> };
+type Locator = { getAttribute(name: string): Promise<string | null>; click(o?: { position?: { x: number; y: number } }): Promise<void>; boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null>; textContent(): Promise<string | null>; waitFor(o?: { timeout?: number }): Promise<void> };
 type Page = { goto(url: string): Promise<unknown>; on(e: 'console', f: (m: { type(): string; text(): string }) => void): void; on(e: 'pageerror', f: (err: Error) => void): void; getByTestId(id: string): Locator; getByText(t: string, o?: { exact?: boolean }): Locator; screenshot(o: { path: string; fullPage?: boolean }): Promise<unknown>; evaluate<T>(f: () => T | Promise<T>): Promise<T>; clock: { install(): Promise<void>; pauseAt(time: number): Promise<void>; runFor(ms: number): Promise<void> } };
 type Browser = { newContext(o: Record<string, unknown>): Promise<{ newPage(): Promise<Page> }>; close(): Promise<void> };
 type Playwright = { chromium: { launch(o?: Record<string, unknown>): Promise<Browser> } };
@@ -74,7 +74,7 @@ async function shoot(proofDir: string) {
   const server = await serve();
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
   const browser = await chromium.launch();
-  const log: { url: string; boot: string[]; errors: string[]; livePlayback: string[]; shots: { file: string; theme: string; targetTick?: number; time?: string }[] } = { url, boot: [], errors: [], livePlayback: [], shots: [] };
+  const log: { url: string; boot: string[]; errors: string[]; livePlayback: string[]; touch: unknown[]; tickCentres: number[]; shots: { file: string; theme: string; targetTick?: number; time?: string }[] } = { url, boot: [], errors: [], livePlayback: [], touch: [], tickCentres: [], shots: [] };
   mkdirSync(proofDir, { recursive: true });
   try {
     for (const theme of ['light', 'dark'] as const) {
@@ -94,6 +94,20 @@ async function shoot(proofDir: string) {
       log.shots.push({ file: list, theme });
       await page.getByTestId(TEMPLATE_ROW).click();
       await page.getByTestId('reveal-canvas').waitFor({ timeout: 30000 });
+      // Touch targets as the browser hit-tests them: the back control is at least 44 x 44, and every pixel
+      // row of the 44-high seek bar lands on the bar (nothing drawn over it takes the touch).
+      const touch = await page.evaluate(() => {
+        const back = document.querySelector('[data-testid="back"]')?.getBoundingClientRect();
+        const scrubEl = document.querySelector('[data-testid="scrub"]');
+        const bar = scrubEl?.getBoundingClientRect();
+        if (!back || !bar || !scrubEl) return null;
+        let hitRows = 0;
+        for (let y = Math.ceil(bar.top); y < Math.floor(bar.bottom); y += 1) if (scrubEl.contains(document.elementFromPoint(bar.left + bar.width / 2, y + 0.5))) hitRows += 1;
+        return { back: [back.width, back.height], bar: [bar.width, bar.height], hitRows, rows: Math.floor(bar.bottom) - Math.ceil(bar.top) };
+      });
+      log.touch.push({ theme, ...touch });
+      if (!touch || touch.back[0]! < 44 || touch.back[1]! < 44) throw new Error(`back control under 44 x 44: ${JSON.stringify(touch)}`);
+      if (touch.bar[1]! < 44 || touch.hitRows !== touch.rows) throw new Error(`seek bar not fully tappable: ${JSON.stringify(touch)}`);
       await page.getByTestId('play-toggle').click();
       log.livePlayback.push(`${theme}: paused after auto-play at "${await readTime(page)}"`);
       const scrub = page.getByTestId('scrub');
@@ -105,6 +119,8 @@ async function shoot(proofDir: string) {
         const time = await readTime(page);
         const shown = Number(/tick (\d+)$/.exec(time)?.[1]);
         if (!(Math.abs(shown - tick) <= TOLERANCE)) throw new Error(`expected tick ${tick} +-${TOLERANCE}, player shows "${time}"`);
+        const readout = await page.getByTestId('tick-readout').boundingBox();
+        if (readout) log.tickCentres.push(Math.round((readout.x + readout.width / 2) * 100) / 100);
         const file = `${theme}-02-player-tick-${String(shown).padStart(3, '0')}.png`;
         await page.screenshot({ path: path.join(proofDir, file) });
         log.shots.push({ file, theme, targetTick: tick, time });
@@ -118,6 +134,8 @@ async function shoot(proofDir: string) {
         const time = await readTime(page);
         if (!time.endsWith(`tick ${LAST_TICK}`)) throw new Error(`playback should hold tick ${LAST_TICK}, player shows "${time}"`);
         log.livePlayback.push(`${theme}: played from 95% to the end and held "${time}"`);
+        const readout = await page.getByTestId('tick-readout').boundingBox();
+        if (readout) log.tickCentres.push(Math.round((readout.x + readout.width / 2) * 100) / 100);
         const file = `${theme}-03-player-end-tick-${LAST_TICK}.png`;
         await page.screenshot({ path: path.join(proofDir, file) });
         log.shots.push({ file, theme, targetTick: LAST_TICK, time });
@@ -128,7 +146,12 @@ async function shoot(proofDir: string) {
     server.close();
   }
   writeFileSync(path.join(proofDir, 'driver-log.json'), `${JSON.stringify(log, null, 2)}\n`);
-  const failures = [...(log.boot.length === 0 ? ['no BOOT_OK console line'] : []), ...log.errors.map(e => `console error: ${e}`)];
+  const spread = log.tickCentres.length ? Math.max(...log.tickCentres) - Math.min(...log.tickCentres) : 0;
+  const failures = [
+    ...(log.boot.length === 0 ? ['no BOOT_OK console line'] : []),
+    ...log.errors.map(e => `console error: ${e}`),
+    ...(spread > 0.5 ? [`tick readout moved ${spread} px across shots`] : []),
+  ];
   for (const shot of log.shots) console.log(`driver: ${shot.file}${shot.time ? `  (${shot.time})` : ''}`);
   console.log(`driver: ${log.boot[0] ?? 'BOOT_OK missing'}`);
   if (failures.length) {

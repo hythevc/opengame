@@ -78,10 +78,8 @@ export function TemplatePlayer({ template, theme, onBack, frames = animationFram
   const percent = `${fraction * 100}%` as const;
   const elapsed = formatSeconds(ticksToSeconds(clock.tick));
   const total = formatSeconds(template.durationSeconds);
-  const seek = (target: number) => {
-    setPlaying(false);
-    setClock(startClock(Math.max(0, Math.min(end, target))));
-  };
+  // Seeking keeps the play state: a playing template plays on from the new position.
+  const seek = (target: number) => setClock(startClock(Math.max(0, Math.min(end, target))));
   const scrub = (event: GestureResponderEvent) => {
     const raw = pressX(event.nativeEvent);
     if (scrubWidth <= 0 || raw === null) return;
@@ -119,15 +117,16 @@ export function TemplatePlayer({ template, theme, onBack, frames = animationFram
           onPress={scrub}
           style={styles.scrub}
         >
-          <View pointerEvents="none" style={[styles.track, { backgroundColor: theme.inset }]}>
+          {/* Tap-to-seek bar: the fill's edge marks the position; there is no handle, so nothing suggests dragging. */}
+          <View pointerEvents="none" style={styles.track}>
+            <View testID="scrub-track" style={[StyleSheet.absoluteFill, { backgroundColor: theme.muted, opacity: TRACK_OPACITY }]} />
             <View testID="scrub-fill" style={[styles.fill, { width: percent, backgroundColor: theme.accent }]} />
           </View>
-          <View testID="scrub-thumb" pointerEvents="none" style={[styles.thumb, { left: percent, backgroundColor: theme.accent }]} />
         </Pressable>
-        <View style={styles.times}>
-          <Text testID="elapsed" style={[styles.time, { color: theme.text }]}>{elapsed}</Text>
-          <Text testID="tick-readout" style={[styles.time, { color: theme.muted }]}>{`tick ${clock.tick}`}</Text>
-          <Text testID="total" style={[styles.time, { color: theme.text }]}>{total}</Text>
+        <View testID="times" style={styles.times}>
+          <Text testID="elapsed" style={[styles.time, styles.timeStart, { color: theme.text }]}>{elapsed}</Text>
+          <Text testID="tick-readout" style={[styles.time, styles.timeCentre, { color: theme.muted }]}>{`tick ${clock.tick}`}</Text>
+          <Text testID="total" style={[styles.time, styles.timeEnd, { color: theme.text }]}>{total}</Text>
         </View>
       </View>
       <View style={styles.transportRow}>
@@ -176,31 +175,41 @@ const glyph = StyleSheet.create({
   play: { width: 0, height: 0, marginLeft: 4, borderTopWidth: 10, borderBottomWidth: 10, borderLeftWidth: 16, borderTopColor: 'transparent', borderBottomColor: 'transparent' },
   replay: { width: 22, height: 22 },
   // A ring open between nine and twelve o'clock, with an arrowhead at twelve pointing back (counter-clockwise).
-  ring: { position: 'absolute', left: 1, top: 1, width: 20, height: 20, borderRadius: 10, borderWidth: 2.5, transform: [{ rotate: '-45deg' }] },
-  arrow: { position: 'absolute', left: 5, top: -2.5, width: 0, height: 0, borderTopWidth: 4.5, borderBottomWidth: 4.5, borderRightWidth: 7, borderTopColor: 'transparent', borderBottomColor: 'transparent' },
+  ring: { position: 'absolute', left: 1, top: 1, width: 20, height: 20, borderRadius: 10, borderWidth: 3.5, transform: [{ rotate: '-45deg' }] },
+  arrow: { position: 'absolute', left: 4, top: -3.5, width: 0, height: 0, borderTopWidth: 5.5, borderBottomWidth: 5.5, borderRightWidth: 8, borderTopColor: 'transparent', borderBottomColor: 'transparent' },
 });
 
-const THUMB = 16;
-const TOUCH = 44;
+// Minimum touch target (iOS 44 pt; Android asks 48 dp, so 44 is the floor here).
+export const TOUCH = 44;
+// The unplayed track is the theme's muted colour at this opacity: at least 3:1 against the background
+// in both themes (WCAG 1.4.11), while the accent fill stays distinct from it.
+export const TRACK_OPACITY = 0.7;
+// Values with no design-system role: the round transport button's diameter and the label's letter spacing
+// (the MasterClass reference's spaced uppercase label).
+const TRANSPORT_SIZE = 56;
+const LABEL_TRACKING = 0.8;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, padding: space[16], gap: space[16] },
-  back: { alignSelf: 'flex-start', paddingVertical: space[4] },
+  back: { alignSelf: 'flex-start', minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center', paddingRight: space[8] },
   backText: { fontSize: text.heading, fontWeight: '600' },
   stage: { width: '100%', borderRadius: radius.xl, overflow: 'hidden' },
-  // A 44 pt touch target around a 4 pt track; the handle is centred on the playback position.
+  // A full 44 pt touch target around a 4 pt track; the times row starts below it, never over it.
   scrub: { height: TOUCH, justifyContent: 'center' },
   track: { height: 4, borderRadius: 2, overflow: 'hidden' },
   fill: { height: '100%' },
-  thumb: { position: 'absolute', top: (TOUCH - THUMB) / 2, width: THUMB, height: THUMB, marginLeft: -THUMB / 2, borderRadius: THUMB / 2 },
-  times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -space[8] },
-  time: { fontSize: text.sm, fontVariant: ['tabular-nums'] },
+  times: { flexDirection: 'row' },
+  // Three equal columns keep the centred tick readout still as the elapsed time grows a digit.
+  time: { flex: 1, fontSize: text.sm, fontVariant: ['tabular-nums'] },
+  timeStart: { textAlign: 'left' },
+  timeCentre: { textAlign: 'center' },
+  timeEnd: { textAlign: 'right' },
   transportRow: { alignItems: 'center' },
-  transport: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  transport: { width: TRANSPORT_SIZE, height: TRANSPORT_SIZE, borderRadius: TRANSPORT_SIZE / 2, alignItems: 'center', justifyContent: 'center' },
   info: { gap: space[4] },
-  label: { fontSize: text.sm, fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase' },
-  title: { fontSize: text.title + 4, fontWeight: '700' },
-  description: { fontSize: text.body, lineHeight: 20 },
+  label: { fontSize: text.sm, fontWeight: '600', letterSpacing: LABEL_TRACKING, textTransform: 'uppercase' },
+  title: { fontSize: text.title, fontWeight: '700' },
+  description: { fontSize: text.body },
   error: { borderRadius: radius.xl, padding: space[16], gap: space[8] },
   meta: { fontSize: text.sm },
 });

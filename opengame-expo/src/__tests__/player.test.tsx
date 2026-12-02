@@ -1,10 +1,11 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { FrameState } from '../render/frameState';
-import { pressX, TemplatePlayer, type FrameSource } from '../screens/TemplatePlayer';
+import { pressX, TemplatePlayer, TOUCH, TRACK_OPACITY, type FrameSource } from '../screens/TemplatePlayer';
+import { blend, contrastRatio } from '../theme/contrast';
 import type { RevealTemplate } from '../templates/types';
 import { voiceReveal } from '../templates/voice-reveal';
-import { themes } from '../theme/tokens';
+import { text, themes } from '../theme/tokens';
 
 jest.mock('../render/RevealCanvas', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -59,28 +60,53 @@ describe('TemplatePlayer', () => {
     expect(screen.getByTestId('play-toggle').props.accessibilityLabel).toBe('Play');
   });
 
-  it('scrubs to the pressed position and pauses', async () => {
+  it('scrubs to the pressed position and keeps playing', async () => {
     const { frames } = await mount();
     const scrub = screen.getByTestId('scrub');
-    await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 28 } } });
+    await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 44 } } });
     await fireEvent.press(scrub, { nativeEvent: { locationX: 150 } });
     expect(readout()).toEqual({ elapsed: '5.8 s', total: '11.6 s', tick: 'tick 348' });
+    expect(frames.running()).toBe(true);
+  });
+
+  it('scrubbing while paused stays paused', async () => {
+    const { frames } = await mount();
+    await fireEvent.press(screen.getByTestId('play-toggle'));
+    const scrub = screen.getByTestId('scrub');
+    await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 44 } } });
+    await fireEvent.press(scrub, { nativeEvent: { locationX: 75 } });
+    expect(tick()).toBe('tick 174');
     expect(frames.running()).toBe(false);
   });
 
-  it('moves the handle with the playback position', async () => {
+  it('shows the position with the fill only: no handle that looks draggable', async () => {
     await mount(voiceReveal, 348);
-    expect(screen.getByTestId('scrub-thumb')).toHaveStyle({ left: '50%' });
+    expect(screen.queryByTestId('scrub-thumb')).toBeNull();
     expect(screen.getByTestId('scrub-fill')).toHaveStyle({ width: '50%' });
   });
 
-  it('steps one second with the accessibility increment and decrement actions, pausing playback', async () => {
+  it('gives the back control and the seek bar full 44 pt touch targets, with nothing overlapping the bar', async () => {
+    await mount();
+    expect(TOUCH).toBe(44);
+    expect(screen.getByTestId('back')).toHaveStyle({ minHeight: TOUCH, minWidth: TOUCH });
+    expect(screen.getByTestId('scrub')).toHaveStyle({ height: TOUCH });
+    const marginTop = (screen.getByTestId('times').props.style as { marginTop?: number }).marginTop ?? 0;
+    expect(marginTop).toBeGreaterThanOrEqual(0);
+  });
+
+  it('draws the unplayed track at 3:1 contrast or more against the background in both themes', () => {
+    for (const theme of [themes.light, themes.dark]) {
+      expect(contrastRatio(blend(theme.muted, theme.bg, TRACK_OPACITY), theme.bg)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('steps one second with the accessibility increment and decrement actions, keeping the play state', async () => {
     const { frames } = await mount(voiceReveal, 300);
     const scrub = screen.getByTestId('scrub');
     expect(scrub.props.accessibilityActions).toEqual([{ name: 'increment' }, { name: 'decrement' }]);
     await fireEvent(scrub, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
     expect(tick()).toBe('tick 360');
-    expect(frames.running()).toBe(false);
+    expect(frames.running()).toBe(true);
     expect(screen.getByTestId('scrub')).toHaveAccessibilityValue({ min: 0, max: 696, now: 360, text: '6.0 s of 11.6 s' });
     await fireEvent(scrub, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
     await fireEvent(scrub, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
@@ -112,6 +138,7 @@ describe('TemplatePlayer', () => {
     await mount();
     expect(screen.getByTestId('template-label').props.children).toBe('Template · 16:9 · 30 fps');
     expect(screen.getByRole('header').props.children).toBe('Orb Reveal');
+    expect(screen.getByRole('header')).toHaveStyle({ fontSize: text.title });
     expect(screen.getByText(voiceReveal.description)).toBeTruthy();
   });
 
