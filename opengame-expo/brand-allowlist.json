@@ -1,0 +1,12 @@
+{
+  "entries": [
+    { "path": "docs/opengame-expo/phase-1-grill.md", "reason": "Licence analysis that names the third-party sources it rules out." },
+    { "path": "docs/opengame-expo/phase-1-review.md", "reason": "Review record that quotes the third-party copy it found." },
+    { "path": "docs/opengame-expo/phase-1-spec.md", "reason": "Specification that lists the denied strings." },
+    { "path": "docs/correction-ledger.md", "reason": "Correction record that names the strings added to the denylist." },
+    { "path": "opengame-expo/scripts/licence-guard.ts", "reason": "Defines the denylist." },
+    { "path": "opengame-expo/tests/licence-guard.test.ts", "reason": "Fixtures must contain denied strings to prove the guard fails." },
+    { "path": "opengame-expo/bundle-string-allowlist.json", "reason": "Lists exact third-party strings exempted from the bundle scan, each proven by source map." },
+    { "path": "opengame-expo/tests/check-bundle-brands.test.ts", "reason": "Fixtures must contain denied strings to prove the bundle scan fails." }
+  ]
+}

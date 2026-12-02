@@ -1,0 +1,119 @@
+{
+  "url": "http://127.0.0.1:33291/",
+  "boot": [
+    "BOOT_OK 9b86fdd099a4684beb69a1d3b3a221fd42d78707",
+    "BOOT_OK 9b86fdd099a4684beb69a1d3b3a221fd42d78707"
+  ],
+  "errors": [],
+  "livePlayback": [
+    "light: paused after auto-play at \"0.2 s · tick 12\"",
+    "light: dragged from 20% to 60% and showed \"7.0 s · tick 418\", still paused",
+    "light: played from 95% to the end and held \"11.6 s · tick 696\"",
+    "dark: paused after auto-play at \"0.1 s · tick 9\"",
+    "dark: played from 95% to the end and held \"11.6 s · tick 696\""
+  ],
+  "touch": [
+    {
+      "theme": "light",
+      "back": [
+        98.96875,
+        44
+      ],
+      "play": [
+        56,
+        56
+      ],
+      "bar": [
+        380,
+        44
+      ],
+      "hits": 129,
+      "probes": 129
+    },
+    {
+      "theme": "dark",
+      "back": [
+        98.96875,
+        44
+      ],
+      "play": [
+        56,
+        56
+      ],
+      "bar": [
+        380,
+        44
+      ],
+      "hits": 129,
+      "probes": 129
+    }
+  ],
+  "tickCentres": [
+    205.99,
+    205.99,
+    205.99,
+    205.99,
+    205.99,
+    205.99,
+    205.99,
+    205.99
+  ],
+  "shots": [
+    {
+      "file": "light-01-list.png",
+      "theme": "light"
+    },
+    {
+      "file": "light-02-player-tick-000.png",
+      "theme": "light",
+      "targetTick": 0,
+      "time": "0.0 s · tick 0"
+    },
+    {
+      "file": "light-02-player-tick-148.png",
+      "theme": "light",
+      "targetTick": 150,
+      "time": "2.5 s · tick 148"
+    },
+    {
+      "file": "light-02-player-tick-299.png",
+      "theme": "light",
+      "targetTick": 300,
+      "time": "5.0 s · tick 299"
+    },
+    {
+      "file": "light-02-player-tick-440.png",
+      "theme": "light",
+      "targetTick": 440,
+      "time": "7.3 s · tick 440"
+    },
+    {
+      "file": "light-03-player-end-tick-696.png",
+      "theme": "light",
+      "targetTick": 696,
+      "time": "11.6 s · tick 696"
+    },
+    {
+      "file": "dark-01-list.png",
+      "theme": "dark"
+    },
+    {
+      "file": "dark-02-player-tick-000.png",
+      "theme": "dark",
+      "targetTick": 0,
+      "time": "0.0 s · tick 0"
+    },
+    {
+      "file": "dark-02-player-tick-440.png",
+      "theme": "dark",
+      "targetTick": 440,
+      "time": "7.3 s · tick 440"
+    },
+    {
+      "file": "dark-03-player-end-tick-696.png",
+      "theme": "dark",
+      "targetTick": 696,
+      "time": "11.6 s · tick 696"
+    }
+  ]
+}
