@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type AccessibilityActionEvent, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { frameState, lastTick } from '../render/frameState';
 import { RevealCanvas } from '../render/RevealCanvas';
@@ -23,6 +23,8 @@ export const animationFrames: FrameSource = onFrame => {
 
 // Native press events carry locationX; web (verification harness) press events carry offsetX.
 // Returns null when neither is a finite number, so a bad event can never produce a NaN tick.
+const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+
 export function pressX(nativeEvent: { locationX?: unknown; offsetX?: unknown }): number | null {
   for (const value of [nativeEvent.locationX, nativeEvent.offsetX]) if (typeof value === 'number' && Number.isFinite(value)) return value;
   return null;
@@ -43,6 +45,8 @@ export function TemplatePlayer({ template, theme, onBack, frames = animationFram
   const [playing, setPlaying] = useState(initialTick < end);
   const [canvasWidth, setCanvasWidth] = useState(0);
   const [scrubWidth, setScrubWidth] = useState(0);
+  // Where a press on the bar started, and whether playback was running, for drag seeking.
+  const drag = useRef<{ x: number; pageX: number; wasPlaying: boolean } | null>(null);
 
   // Playback stops by itself at the last tick; no state is synced in an effect.
   const running = playing && validation.ok && clock.tick < end;
@@ -84,10 +88,28 @@ export function TemplatePlayer({ template, theme, onBack, frames = animationFram
     if (clock.tick >= end) setPlaying(false);
     setClock(startClock(Math.max(0, Math.min(end, target))));
   };
-  const scrub = (event: GestureResponderEvent) => {
-    const raw = pressX(event.nativeEvent);
-    if (scrubWidth <= 0 || raw === null) return;
-    seek(Math.round((Math.max(0, Math.min(scrubWidth, raw)) / scrubWidth) * end));
+  const seekToX = (x: number) => {
+    if (scrubWidth > 0) setClock(startClock(Math.round((Math.max(0, Math.min(scrubWidth, x)) / scrubWidth) * end)));
+  };
+  // Press seeks, moving drags, release restores the play state. The clock holds while the finger is
+  // down, so a drag never fights playback; from the end state (Replay showing) it stays paused.
+  const grant = (event: GestureResponderEvent) => {
+    const x = pressX(event.nativeEvent);
+    if (x === null) return;
+    const pageX = finite(event.nativeEvent.pageX) ?? x;
+    drag.current = { x, pageX, wasPlaying: playing && clock.tick < end };
+    setPlaying(false);
+    seekToX(x);
+  };
+  const move = (event: GestureResponderEvent) => {
+    const start = drag.current;
+    const pageX = finite(event.nativeEvent.pageX);
+    if (start && pageX !== null) seekToX(start.x + pageX - start.pageX);
+  };
+  const release = () => {
+    const start = drag.current;
+    drag.current = null;
+    if (start) setPlaying(start.wasPlaying);
   };
   // Screen readers adjust the position one second at a time.
   const step = (event: AccessibilityActionEvent) => {
@@ -106,31 +128,41 @@ export function TemplatePlayer({ template, theme, onBack, frames = animationFram
   return (
     <View style={styles.screen}>
       {back}
-      {/* Tapping the stage plays, pauses or replays, like a play control over the video; the labelled button
-          below stays the accessible control, so the stage itself is not a separate accessibility element. */}
-      <Pressable testID="stage" accessible={false} onPress={toggle} style={styles.stage} onLayout={(e: LayoutChangeEvent) => setCanvasWidth(e.nativeEvent.layout.width)}>
+      {/* Tapping the stage plays, pauses or replays, like a play control over the video; the corner cue says so. */}
+      <Pressable testID="stage" accessibilityRole="button" accessibilityLabel={`${transport} preview`} onPress={toggle} style={styles.stage} onLayout={(e: LayoutChangeEvent) => setCanvasWidth(e.nativeEvent.layout.width)}>
         {canvasWidth > 0 ? <RevealCanvas template={template} state={state} theme={theme} width={canvasWidth} /> : null}
+        <View testID="stage-cue" pointerEvents="none" style={[styles.cue, { backgroundColor: theme.action }]}>
+          <Text style={[styles.cueText, { color: theme.onAction }]}>{`Tap to ${transport.toLowerCase()}`}</Text>
+        </View>
       </Pressable>
       <View>
-        <Pressable
+        <View
           testID="scrub"
+          accessible
           accessibilityRole="adjustable"
           accessibilityLabel="Playback position"
           accessibilityValue={{ min: 0, max: end, now: clock.tick, text: `${elapsed} of ${total}` }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={step}
           onLayout={(e: LayoutChangeEvent) => setScrubWidth(e.nativeEvent.layout.width)}
-          onPress={scrub}
+          onStartShouldSetResponder={() => true}
+          onMoveShouldSetResponder={() => true}
+          onResponderTerminationRequest={() => false}
+          onResponderGrant={grant}
+          onResponderMove={move}
+          onResponderRelease={release}
+          onResponderTerminate={release}
           style={styles.scrub}
         >
-          {/* Tap-to-seek bar: a notch in the page colour marks the position at the fill's edge; there is no
-              round handle, so nothing suggests dragging. */}
           <View pointerEvents="none" style={styles.track}>
             <View testID="scrub-track" style={[StyleSheet.absoluteFill, { backgroundColor: theme.muted, opacity: TRACK_OPACITY }]} />
             <View testID="scrub-fill" style={[styles.fill, { width: percent, backgroundColor: theme.accent }]} />
-            <View testID="scrub-notch" style={[styles.notch, { left: percent, width: NOTCH_WIDTH, backgroundColor: theme.bg }]} />
           </View>
-        </Pressable>
+          {/* Playhead: a line in the strong text colour, taller than the bar so it reads against the page at
+              either end, set in a gap of the page colour where it crosses the fill and the track. */}
+          <View testID="playhead-gap" pointerEvents="none" style={[styles.playheadGap, { left: percent, width: PLAYHEAD.gap, backgroundColor: theme.bg }]} />
+          <View testID="playhead" pointerEvents="none" style={[styles.playhead, { left: percent, width: PLAYHEAD.width, height: PLAYHEAD.height, backgroundColor: theme.strong }]} />
+        </View>
         <View testID="times" style={styles.times}>
           <Text testID="elapsed" style={[styles.time, styles.timeStart, { color: theme.text }]}>{elapsed}</Text>
           <Text testID="tick-readout" style={[styles.time, styles.timeCentre, { color: theme.muted }]}>{`tick ${clock.tick}`}</Text>
@@ -149,7 +181,7 @@ export function TemplatePlayer({ template, theme, onBack, frames = animationFram
         </Pressable>
       </View>
       <View style={styles.info}>
-        <Text testID="template-label" style={[styles.label, { color: theme.muted }]}>{`Template · ${aspectRatio(template.canvas)} · ${template.fps} fps`}</Text>
+        <Text testID="template-label" style={[styles.label, { color: theme.muted }]}>{`Template · ${aspectRatio(template.canvas)} · ${template.fps} fps · 60 Hz ticks`}</Text>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.strong }]}>{template.title}</Text>
         <Text style={[styles.description, { color: theme.text }]}>{template.description}</Text>
       </View>
@@ -191,9 +223,11 @@ const glyph = StyleSheet.create({
 export const TOUCH = 44;
 // The unplayed track is the theme's muted colour at this opacity: at least 3:1 against the background
 // in both themes (WCAG 1.4.11). The accent fill and this track differ by hue but not by 3:1 in luminance,
-// so the position is marked by a notch in the background colour, at least 3:1 against both.
+// so the position is marked by a playhead: a line in the strong text colour (about 16:1 against the page)
+// in a gap of the page colour (at least 3:1 against both the fill and the track).
 export const TRACK_OPACITY = 0.7;
-export const NOTCH_WIDTH = 3;
+export const PLAYHEAD = { width: 2, height: 16, gap: 4 } as const;
+const BAR = 4;
 // Values with no design-system role: the round transport button's diameter and the label's letter spacing
 // (the MasterClass reference's spaced uppercase label).
 const TRANSPORT_SIZE = 56;
@@ -206,9 +240,12 @@ const styles = StyleSheet.create({
   stage: { width: '100%', borderRadius: radius.xl, overflow: 'hidden' },
   // A full 44 pt touch target around a 4 pt track; the times row starts below it, never over it.
   scrub: { height: TOUCH, justifyContent: 'center' },
-  track: { height: 4, borderRadius: 2, overflow: 'hidden' },
+  track: { height: BAR, borderRadius: BAR / 2, overflow: 'hidden' },
   fill: { height: '100%' },
-  notch: { position: 'absolute', top: 0, bottom: 0, marginLeft: -NOTCH_WIDTH / 2 },
+  playheadGap: { position: 'absolute', top: (TOUCH - BAR) / 2, height: BAR, marginLeft: -PLAYHEAD.gap / 2 },
+  playhead: { position: 'absolute', top: (TOUCH - PLAYHEAD.height) / 2, marginLeft: -PLAYHEAD.width / 2 },
+  cue: { position: 'absolute', top: space[8], right: space[8], borderRadius: radius.lg, paddingHorizontal: space[8], paddingVertical: space[4] },
+  cueText: { fontSize: text.sm, fontWeight: '600' },
   times: { flexDirection: 'row' },
   // Three equal columns keep the centred tick readout still as the elapsed time grows a digit.
   time: { flex: 1, fontSize: text.sm, fontVariant: ['tabular-nums'] },

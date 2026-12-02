@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { FrameState } from '../render/frameState';
-import { NOTCH_WIDTH, pressX, TemplatePlayer, TOUCH, TRACK_OPACITY, type FrameSource } from '../screens/TemplatePlayer';
+import { PLAYHEAD, pressX, TemplatePlayer, TOUCH, TRACK_OPACITY, type FrameSource } from '../screens/TemplatePlayer';
 import { blend, contrastRatio } from '../theme/contrast';
 import type { RevealTemplate } from '../templates/types';
 import { voiceReveal } from '../templates/voice-reveal';
@@ -39,6 +39,22 @@ const readout = () => ({
   tick: screen.getByTestId('tick-readout').props.children as string,
 });
 const tick = () => readout().tick;
+// The bar is driven by touch-responder events: press, optional moves, release.
+async function layoutBar(width = 300) {
+  await fireEvent(screen.getByTestId('scrub'), 'layout', { nativeEvent: { layout: { width, height: 44 } } });
+}
+async function tapBar(x: number) {
+  const bar = screen.getByTestId('scrub');
+  await fireEvent(bar, 'responderGrant', { nativeEvent: { locationX: x, pageX: x + 16 } });
+  await fireEvent(bar, 'responderRelease', { nativeEvent: { locationX: x, pageX: x + 16 } });
+}
+async function dragBar(from: number, to: number) {
+  const bar = screen.getByTestId('scrub');
+  await fireEvent(bar, 'responderGrant', { nativeEvent: { locationX: from, pageX: from + 16 } });
+  await fireEvent(bar, 'responderMove', { nativeEvent: { locationX: 3, pageX: (from + to) / 2 + 16 } });
+  await fireEvent(bar, 'responderMove', { nativeEvent: { locationX: 3, pageX: to + 16 } });
+  await fireEvent(bar, 'responderRelease', { nativeEvent: { locationX: 3, pageX: to + 16 } });
+}
 
 describe('TemplatePlayer', () => {
   it('plays: frames advance the fixed-step clock and the canvas gets the frame state', async () => {
@@ -62,9 +78,8 @@ describe('TemplatePlayer', () => {
 
   it('scrubs to the pressed position and keeps playing', async () => {
     const { frames } = await mount();
-    const scrub = screen.getByTestId('scrub');
-    await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 44 } } });
-    await fireEvent.press(scrub, { nativeEvent: { locationX: 150 } });
+    await layoutBar();
+    await tapBar(150);
     expect(readout()).toEqual({ elapsed: '5.8 s', total: '11.6 s', tick: 'tick 348' });
     expect(frames.running()).toBe(true);
   });
@@ -72,9 +87,8 @@ describe('TemplatePlayer', () => {
   it('scrubbing while paused stays paused', async () => {
     const { frames } = await mount();
     await fireEvent.press(screen.getByTestId('play-toggle'));
-    const scrub = screen.getByTestId('scrub');
-    await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 44 } } });
-    await fireEvent.press(scrub, { nativeEvent: { locationX: 75 } });
+    await layoutBar();
+    await tapBar(75);
     expect(tick()).toBe('tick 174');
     expect(frames.running()).toBe(false);
   });
@@ -94,28 +108,61 @@ describe('TemplatePlayer', () => {
     expect(marginTop).toBeGreaterThanOrEqual(0);
   });
 
-  it('marks the position with a notch at the fill edge, not a round handle', async () => {
+  it('marks the position with a playhead line set in a gap of the page colour, not a round handle', async () => {
     await mount(voiceReveal, 348);
     expect(screen.queryByTestId('scrub-thumb')).toBeNull();
-    const notch = screen.getByTestId('scrub-notch');
-    expect(notch).toHaveStyle({ left: '50%', width: NOTCH_WIDTH, backgroundColor: themes.light.bg });
-    expect(NOTCH_WIDTH).toBeLessThanOrEqual(4);
+    expect(screen.queryByTestId('scrub-notch')).toBeNull();
+    expect(screen.getByTestId('playhead')).toHaveStyle({ left: '50%', width: PLAYHEAD.width, height: PLAYHEAD.height, backgroundColor: themes.light.strong });
+    expect(screen.getByTestId('playhead-gap')).toHaveStyle({ left: '50%', width: PLAYHEAD.gap, backgroundColor: themes.light.bg });
+    // Taller than the 4 pt bar, so it is drawn against the page above and below the bar, also at either end.
+    expect(PLAYHEAD.height).toBeGreaterThanOrEqual(12);
   });
 
-  it('the notch is at least 3:1 against both the played fill and the unplayed track in both themes', () => {
+  it('the playhead is at least 3:1 against everything next to it, in both themes', () => {
     for (const theme of [themes.light, themes.dark]) {
+      const track = blend(theme.muted, theme.bg, TRACK_OPACITY);
+      expect(contrastRatio(theme.strong, theme.bg)).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(theme.bg, theme.accent)).toBeGreaterThanOrEqual(3);
-      expect(contrastRatio(theme.bg, blend(theme.muted, theme.bg, TRACK_OPACITY))).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(theme.bg, track)).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it('drags to seek, then restores the play state: playing plays on, paused stays paused', async () => {
+    const { frames } = await mount();
+    await layoutBar();
+    await dragBar(30, 150);
+    expect(tick()).toBe('tick 348');
+    expect(frames.running()).toBe(true);
+    await fireEvent.press(screen.getByTestId('play-toggle'));
+    await dragBar(150, 75);
+    expect(tick()).toBe('tick 174');
+    expect(frames.running()).toBe(false);
+  });
+
+  it('holds the clock while the finger is down, so a drag does not fight playback', async () => {
+    const { frames } = await mount();
+    await layoutBar();
+    await fireEvent(screen.getByTestId('scrub'), 'responderGrant', { nativeEvent: { locationX: 150, pageX: 166 } });
+    expect(frames.running()).toBe(false);
+    await fireEvent(screen.getByTestId('scrub'), 'responderRelease', { nativeEvent: { locationX: 150, pageX: 166 } });
+    expect(frames.running()).toBe(true);
+  });
+
+  it('shows a cue on the stage that it can be tapped, matching the state', async () => {
+    const { frames } = await mount();
+    expect(screen.getByTestId('stage-cue')).toHaveTextContent('Tap to pause');
+    expect(screen.getByTestId('stage').props.accessibilityLabel).toBe('Pause preview');
+    await fireEvent.press(screen.getByTestId('stage'));
+    expect(frames.running()).toBe(false);
+    expect(screen.getByTestId('stage-cue')).toHaveTextContent('Tap to play');
   });
 
   it('seeking from the end state stays paused instead of restarting playback', async () => {
     const { frames } = await mount(voiceReveal, 690);
     for (let i = 0; i < 5; i += 1) await frames.step(0.1);
     expect(tick()).toBe('tick 696');
-    const scrub = screen.getByTestId('scrub');
-    await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 44 } } });
-    await fireEvent.press(scrub, { nativeEvent: { locationX: 75 } });
+    await layoutBar();
+    await tapBar(75);
     expect(tick()).toBe('tick 174');
     expect(frames.running()).toBe(false);
     expect(screen.getByTestId('play-toggle').props.accessibilityLabel).toBe('Play');
@@ -174,7 +221,7 @@ describe('TemplatePlayer', () => {
 
   it('describes the template under the stage: label, title, description', async () => {
     await mount();
-    expect(screen.getByTestId('template-label').props.children).toBe('Template · 16:9 · 30 fps');
+    expect(screen.getByTestId('template-label').props.children).toBe('Template · 16:9 · 30 fps · 60 Hz ticks');
     expect(screen.getByRole('header').props.children).toBe('Orb Reveal');
     expect(screen.getByRole('header')).toHaveStyle({ fontSize: text.title });
     expect(screen.getByText(voiceReveal.description)).toBeTruthy();
@@ -182,10 +229,9 @@ describe('TemplatePlayer', () => {
 
   it('ignores a scrub press without a finite position instead of producing NaN', async () => {
     await mount();
-    const scrub = screen.getByTestId('scrub');
-    await fireEvent(scrub, 'layout', { nativeEvent: { layout: { width: 300, height: 28 } } });
-    await fireEvent.press(scrub, { nativeEvent: { locationX: 150 } });
-    await fireEvent.press(scrub, { nativeEvent: { locationX: Number.NaN } });
+    await layoutBar();
+    await tapBar(150);
+    await tapBar(Number.NaN);
     expect(tick()).toBe('tick 348');
   });
 

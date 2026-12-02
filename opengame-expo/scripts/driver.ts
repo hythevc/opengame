@@ -39,7 +39,7 @@ const PHONE = {
 const TOLERANCE = 2;
 
 type Locator = { getAttribute(name: string): Promise<string | null>; click(o?: { position?: { x: number; y: number } }): Promise<void>; boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null>; textContent(): Promise<string | null>; waitFor(o?: { timeout?: number }): Promise<void> };
-type Page = { goto(url: string): Promise<unknown>; on(e: 'console', f: (m: { type(): string; text(): string }) => void): void; on(e: 'pageerror', f: (err: Error) => void): void; getByTestId(id: string): Locator; getByText(t: string, o?: { exact?: boolean }): Locator; screenshot(o: { path: string; fullPage?: boolean }): Promise<unknown>; evaluate<T>(f: () => T | Promise<T>): Promise<T>; clock: { install(): Promise<void>; pauseAt(time: number): Promise<void>; runFor(ms: number): Promise<void> } };
+type Page = { mouse: { move(x: number, y: number, o?: { steps?: number }): Promise<void>; down(): Promise<void>; up(): Promise<void> }; goto(url: string): Promise<unknown>; on(e: 'console', f: (m: { type(): string; text(): string }) => void): void; on(e: 'pageerror', f: (err: Error) => void): void; getByTestId(id: string): Locator; getByText(t: string, o?: { exact?: boolean }): Locator; screenshot(o: { path: string; fullPage?: boolean }): Promise<unknown>; evaluate<T>(f: () => T | Promise<T>): Promise<T>; clock: { install(): Promise<void>; pauseAt(time: number): Promise<void>; runFor(ms: number): Promise<void> } };
 type Browser = { newContext(o: Record<string, unknown>): Promise<{ newPage(): Promise<Page> }>; close(): Promise<void> };
 type Playwright = { chromium: { launch(o?: Record<string, unknown>): Promise<Browser> } };
 
@@ -94,26 +94,35 @@ async function shoot(proofDir: string) {
       log.shots.push({ file: list, theme });
       await page.getByTestId(TEMPLATE_ROW).click();
       await page.getByTestId('reveal-canvas').waitFor({ timeout: 30000 });
-      // Touch targets as the browser hit-tests them: the back control is at least 44 x 44, and every pixel
-      // row of the 44-high seek bar lands on the bar (nothing drawn over it takes the touch).
+      // Touch targets as the browser hit-tests them: the back control and the play button are at least
+      // 44 x 44, and every pixel row of the 44-high seek bar lands on the bar in three columns (10%, 50%
+      // and 90% across), so nothing drawn over it takes the touch.
       const touch = await page.evaluate(() => {
         const back = document.querySelector('[data-testid="back"]')?.getBoundingClientRect();
+        const play = document.querySelector('[data-testid="play-toggle"]')?.getBoundingClientRect();
         const scrubEl = document.querySelector('[data-testid="scrub"]');
         const bar = scrubEl?.getBoundingClientRect();
-        if (!back || !bar || !scrubEl) return null;
-        let hitRows = 0;
-        for (let y = Math.ceil(bar.top); y < Math.floor(bar.bottom); y += 1) if (scrubEl.contains(document.elementFromPoint(bar.left + bar.width / 2, y + 0.5))) hitRows += 1;
-        return { back: [back.width, back.height], bar: [bar.width, bar.height], hitRows, rows: Math.floor(bar.bottom) - Math.ceil(bar.top) };
+        if (!back || !play || !bar || !scrubEl) return null;
+        let hits = 0;
+        let probes = 0;
+        for (const f of [0.1, 0.5, 0.9]) {
+          for (let y = Math.ceil(bar.top); y < Math.floor(bar.bottom); y += 1) {
+            probes += 1;
+            if (scrubEl.contains(document.elementFromPoint(bar.left + bar.width * f, y + 0.5))) hits += 1;
+          }
+        }
+        return { back: [back.width, back.height], play: [play.width, play.height], bar: [bar.width, bar.height], hits, probes };
       });
       log.touch.push({ theme, ...touch });
       if (!touch || touch.back[0]! < 44 || touch.back[1]! < 44) throw new Error(`back control under 44 x 44: ${JSON.stringify(touch)}`);
-      if (touch.bar[1]! < 44 || touch.hitRows !== touch.rows) throw new Error(`seek bar not fully tappable: ${JSON.stringify(touch)}`);
+      if (touch.play[0]! < 44 || touch.play[1]! < 44) throw new Error(`play button under 44 x 44: ${JSON.stringify(touch)}`);
+      if (touch.bar[1]! < 44 || touch.hits !== touch.probes) throw new Error(`seek bar not fully tappable: ${JSON.stringify(touch)}`);
       await page.getByTestId('play-toggle').click();
       log.livePlayback.push(`${theme}: paused after auto-play at "${await readTime(page)}"`);
       const scrub = page.getByTestId('scrub');
       const box = await scrub.boundingBox();
       if (!box) throw new Error('scrub bar has no layout');
-      for (const tick of theme === 'light' ? TICKS : [440]) {
+      for (const tick of theme === 'light' ? TICKS : [0, 440]) {
         await scrub.click({ position: { x: (tick / LAST_TICK) * box.width, y: box.height / 2 } });
         await nextFrames(page);
         const time = await readTime(page);
@@ -126,6 +135,22 @@ async function shoot(proofDir: string) {
         log.shots.push({ file, theme, targetTick: tick, time });
       }
       if (theme === 'light') {
+        // Drag seeking with a real mouse: press at 20%, move in steps to 60%, release. The player must land
+        // on 60% (within the usual tolerance) and stay paused, as it was before the drag.
+        const y = box.y + box.height / 2;
+        await page.mouse.move(box.x + 0.2 * box.width, y);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 0.6 * box.width, y, { steps: 8 });
+        await page.mouse.up();
+        await nextFrames(page);
+        const dragged = await readTime(page);
+        const target = Math.round(0.6 * LAST_TICK);
+        const landed = Number(/tick (\d+)$/.exec(dragged)?.[1]);
+        if (!(Math.abs(landed - target) <= TOLERANCE)) throw new Error(`drag to 60% should show tick ${target} +-${TOLERANCE}, player shows "${dragged}"`);
+        if ((await page.getByTestId('play-toggle').getAttribute('aria-label')) !== 'Play') throw new Error('a drag while paused must stay paused');
+        log.livePlayback.push(`${theme}: dragged from 20% to 60% and showed "${dragged}", still paused`);
+      }
+      {
         // Reach the end by real playback: the clock must run in the browser and hold the last frame.
         await scrub.click({ position: { x: 0.95 * box.width, y: box.height / 2 } });
         await page.getByTestId('play-toggle').click();

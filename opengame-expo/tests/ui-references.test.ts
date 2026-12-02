@@ -2,6 +2,7 @@
 // tables, the references used and those reviewed but not used. This test pins both tables row by row
 // (screen, source, screen name, URL and the note on what was taken or why not): removing, changing or adding a
 // row, or rewording its note, fails until the pinned lists here are edited too. Every reference link must carry a full, well-formed ID for its site.
+// The numbered list of player deviations that follows the tables is pinned the same way, item by item.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -51,7 +52,7 @@ export const PINNED_USED: readonly Reference[] = [
   { screen: 'Player', source: 'Refero', name: 'MasterClass trailer player', url: 'https://refero.design/screens/a81a8f59-335f-4a38-af1f-06877c24c62c',
     note: 'Primary reference. Taken: video first; the centring of its play control (there a bare triangle between rewind 10 s and forward 10 s; the round disc here comes from Headspace, and the 10 s buttons are left out); a small uppercase label, bold title and muted subtitle under the video. Not taken: its progress bar, which runs edge to edge along the video\'s bottom edge with both times above it (elapsed at the left, total right of centre, settings and full-screen icons at the right end); the bar and times here follow Headspace.' },
   { screen: 'Player', source: 'Refero', name: 'Headspace workout player', url: 'https://refero.design/screens/9bc8f54b-57b9-4328-9bce-7ec5e402bbe8',
-    note: 'Taken: a thin slider with elapsed time on the left and total on the right beneath it; the round disc of its large pause/play button, at 56 pt here against about 95 pt there. Not taken: its round thumb, because the bar here is tap-to-seek and shows no draggable handle.' },
+    note: 'Taken: a thin slider that is tapped or dragged, with elapsed time on the left and total on the right beneath it; the round disc of its large pause/play button, at 56 pt here against about 90–93 pt there. Not taken: its round thumb; a thin playhead line marks the position here instead.' },
   { screen: 'Player', source: 'Refero', name: 'X video player', url: 'https://refero.design/screens/c2879dc6-2133-4d25-a0db-e7e347841165',
     note: 'Taken: an icon-only pause/play control with no text label. Not taken: its placement beside the slider, and the slider\'s round thumb.' },
   { screen: 'Player', source: 'Mobbin', name: 'YouTube editor preview', url: 'https://mobbin.com/screens/3564cf4b-0f56-43ed-8269-fa743ba76896',
@@ -97,6 +98,24 @@ export const PINNED_REVIEWED: readonly Reference[] = [
     note: 'Duration badge; the existing badge already covers it.' },
   { screen: 'List', source: '21st.dev', name: 'Video Thumbnail Player', url: 'https://21st.dev/@ravikatiyar162/components/video-thumbnail-player',
     note: 'Full-width hero thumbnail with a play button, not a list row.' },
+];
+
+// The player's deliberate deviations from the references, pinned item by item and in order: deleting, adding,
+// reordering or rewording one fails until this list is edited too.
+export const PINNED_DEVIATIONS: readonly string[] = [
+  'The stage is inset to the page margins with rounded corners, below a back row, where MasterClass\'s video runs edge to edge at the top with its close control on the video.',
+  'The play control sits under the seek bar instead of over the video, because the canvas centres the template\'s own orb and title card, which the owner is judging. Tapping the stage still plays, pauses or replays, like a control over the video, and the labelled button stays the accessible control.',
+  'A small cue in the stage\'s top-right corner reads "Tap to play", "Tap to pause" or "Tap to replay", in the action colours, so the stage shows that it can be tapped. It has no reference: a Refero search for a video preview with a tap-to-play hint (iOS, 2026-12-02) found none, and the owner asked for a visible cue. Screen readers hear the stage as a button named "Play preview", "Pause preview" or "Replay preview".',
+  'The rewind 10 s and forward 10 s buttons are left out, because an 11.6 s template is tapped and dragged directly on the seek bar.',
+  'The round button is 56 pt, smaller than Headspace\'s (about 90–93 pt), so it sits under the time row without crowding the description.',
+  'The uppercase label is muted and semibold, where MasterClass\'s label is white like its title. It reads "Template · 16:9 · 30 fps · 60 Hz ticks": the template\'s own frame rate, then the fixed 60 Hz simulation tick that the readout counts.',
+  'The seek bar is inset to the page margins below the stage with the times beneath it (from Headspace), instead of running along the video\'s bottom edge with the times above it.',
+  'The bar is tapped or dragged to seek and has no round thumb. A playhead marks the position: a line 2 pt wide and 16 pt tall in the strongest text colour, standing in a 4 pt gap in the page colour, so it stays readable at tick 0 and at the end. It has no reference; the owner asked for a marker that does not look like a drag handle. In the browser screenshots at tick 0, tick 440 and the end, the line is 16.29:1 (light) and 16.35:1 (dark) against the page above and below the bar and against its gap; the gap is 6.24:1 (light) and 12.70:1 (dark) against the played fill, and 3.32:1 and 5.47:1 against the unplayed track. The fill and track differ by hue but only 1.88:1 and 2.33:1 in luminance.',
+  'Seeking keeps the play state, except from the end state (Replay showing), where it stays paused. The clock holds while a finger is on the bar, and lifting it restores the state from before the touch. Screen readers step the bar one second at a time.',
+  'The unplayed track is the theme\'s muted colour at 0.7 opacity, at least 3:1 against the background in both themes (WCAG 1.4.11).',
+  'The back control, the seek bar and the play button are touch targets of at least 44 pt, checked in the browser by `scripts/driver.ts`.',
+  'Times show seconds with tenths, unlike the references\' mm:ss, because the owner reviews an 11.6 s template tick by tick.',
+  'The muted `tick N` readout between the times has no reference; it stays because R6 and R9 proofs record the tick.',
 ];
 
 // RFC 9562 layout: version 1-8 and variant 8-b. This rejects the nil and max UUIDs and truncated IDs.
@@ -172,12 +191,50 @@ function comparePinned(table: string, actual: Row[], pinned: readonly Reference[
   for (const k of new Set(got)) if (got.filter(g => g === k).length > 1) problems.push(`${table}: duplicate row: ${k}`);
 }
 
+const section7 = (markdown: string) => {
+  const start = markdown.indexOf('## 7. UI references');
+  const end = markdown.indexOf('\n## ', start + 1);
+  return start < 0 ? '' : markdown.slice(start, end < 0 ? undefined : end);
+};
+
+const DEVIATIONS_INTRO = 'Player deviations from the references, all deliberate.';
+
+// The numbered items after the deviations intro line, as written (without their numbers), or null when the intro
+// is missing. Numbering must run 1, 2, 3 ... with no gaps.
+export function deviations(markdown: string, problems: string[] = []): string[] | null {
+  const lines = markdown.split('\n');
+  const at = lines.findIndex(l => l.startsWith(DEVIATIONS_INTRO));
+  if (at < 0) return null;
+  const items: string[] = [];
+  for (const line of lines.slice(at + 1)) {
+    if (!items.length && line === '') continue;
+    const m = /^(\d+)\. (.*)$/.exec(line);
+    if (!m) break;
+    if (Number(m[1]) !== items.length + 1) problems.push(`deviation numbered ${m[1]} where ${items.length + 1} was expected`);
+    items.push(m[2] ?? '');
+  }
+  return items;
+}
+
+function compareDeviations(markdown: string, problems: string[]) {
+  const items = deviations(markdown, problems);
+  if (items === null) {
+    problems.push(`deviations: no line starting "${DEVIATIONS_INTRO}"`);
+    return;
+  }
+  PINNED_DEVIATIONS.forEach((want, i) => {
+    if (items[i] !== want) problems.push(`deviations: item ${i + 1} missing or changed: ${want}`);
+  });
+  for (const got of items.slice(PINNED_DEVIATIONS.length)) problems.push(`deviations: item not in the pinned list: ${got}`);
+}
+
 // Everything wrong with spec section 7, or [] when it matches the pinned lists and every ID is well formed.
 export function auditSpec(markdown: string, screens: readonly string[] = SCREENS): string[] {
   const problems: string[] = [];
   const { used, reviewed } = referenceTables(markdown, problems);
   comparePinned('used', used, PINNED_USED, problems);
   comparePinned('reviewed', reviewed, PINNED_REVIEWED, problems);
+  compareDeviations(section7(markdown), problems);
   for (const row of [...used, ...reviewed]) {
     if (!screens.includes(row.screen)) problems.push(`${row.name}: "${row.screen}" is not a screen file`);
     if (new URL(row.url).hostname !== SOURCES[row.source]) problems.push(`${row.name}: ${row.source} link must point at ${SOURCES[row.source]}`);
@@ -201,6 +258,8 @@ test('spec section 7 matches the pinned reference lists exactly, with full IDs',
   assert.deepEqual(auditSpec(spec), []);
   assert.equal(PINNED_USED.length, 18);
   assert.equal(PINNED_REVIEWED.length, 17);
+  assert.equal(PINNED_DEVIATIONS.length, 13);
+  assert.deepEqual(deviations(spec), PINNED_DEVIATIONS);
   for (const screen of SCREENS) assert.ok(PINNED_USED.some(r => r.screen === screen), `${screen} has a pinned reference`);
 });
 
@@ -257,6 +316,29 @@ test('plant: changing a screen name, or adding an unpinned row, fails', () => {
   const extra = '| Player | [Extra player (Refero)](https://refero.design/screens/90a0ed5f-0ddd-4e20-beff-b4c48066cf7b) | Extra. |\n';
   const problems = auditSpec(spec.replace(lineOf('| Player | [MasterClass'), `${extra}${lineOf('| Player | [MasterClass')}`));
   assert.ok(problems.some(p => p.startsWith('used: row not in the pinned list: Player · Refero · Extra player')), problems.join('\n'));
+});
+
+test('plant: deleting one deviation fails', () => {
+  const line = lineOf('4. The rewind 10 s and forward 10 s buttons');
+  const problems = auditSpec(spec.replace(`${line}\n`, ''));
+  assert.ok(problems.some(p => p.startsWith('deviations: item 4 missing or changed: The rewind 10 s')), problems.join('\n'));
+  assert.ok(problems.some(p => p.startsWith('deviation numbered 5 where 4 was expected')), problems.join('\n'));
+});
+
+test('plant: deleting the last deviation, rewording one, or adding one fails', () => {
+  const last = lineOf('13. The muted `tick N` readout');
+  assert.ok(auditSpec(spec.replace(`${last}\n`, '')).some(p => p.startsWith('deviations: item 13 missing or changed')));
+  assert.ok(spec.includes('the line is 16.29:1 (light)'), 'plant target not found');
+  const reworded = auditSpec(spec.replace('the line is 16.29:1 (light)', 'the line is 16:1 (light)'));
+  assert.ok(reworded.some(p => p.startsWith('deviations: item 8 missing or changed: The bar is tapped or dragged')), reworded.join('\n'));
+  const added = auditSpec(spec.replace(`${last}\n`, `${last}\n14. A new deviation.\n`));
+  assert.ok(added.some(p => p === 'deviations: item not in the pinned list: A new deviation.'), added.join('\n'));
+});
+
+test('plant: removing the deviations intro fails', () => {
+  const intro = lineOf('Player deviations from the references, all deliberate.');
+  const problems = auditSpec(spec.replace(intro, 'Player notes.'));
+  assert.ok(problems.some(p => p.startsWith('deviations: no line starting')), problems.join('\n'));
 });
 
 test('plant: a zero, placeholder or truncated ID fails, in a row or in prose', () => {
